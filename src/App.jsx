@@ -79,13 +79,13 @@ export default function App() {
     mostrarAviso('ok', 'Listo para un nuevo cliente', '');
   };
 
-  function mostrarAviso(k, titulo, texto) {
-    setAviso({ k, titulo, texto, id: Date.now() });
+  function mostrarAviso(k, titulo, texto, nota = '') {
+    setAviso({ k, titulo, texto, nota, id: Date.now() });
   }
 
   useEffect(() => {
     if (!aviso) return undefined;
-    const t = setTimeout(() => setAviso(null), aviso.k === 'ok' ? 3600 : 4200);
+    const t = setTimeout(() => setAviso(null), aviso.texto.length > 60 ? 5500 : 3200);
     return () => clearTimeout(t);
   }, [aviso]);
 
@@ -96,16 +96,12 @@ export default function App() {
   }, [copiado]);
 
   const usarScript = async (s) => {
+    // Siempre se copia; si falta algún dato solo se avisa cuál quedó vacío
     const falta = faltantes(s.texto, cliente);
-    if (falta.length) {
-      mostrarAviso('bad', `Falta capturar: ${falta.join(', ')}`, 'Completa los datos de la ONT para copiar el script.');
-      abrirDatos();
-      return;
-    }
     const texto = armarScript(s.texto, cliente);
     await copiarTexto(texto);
     setCopiado(s.id);
-    mostrarAviso('ok', `${s.nombre}: copiado`, texto);
+    mostrarAviso('ok', `${s.nombre}: copiado`, texto, falta.length ? `Sin capturar: ${falta.join(', ')}` : '');
   };
 
   const fichas = [
@@ -162,7 +158,7 @@ export default function App() {
 
       <section className="scripts" aria-labelledby="t-scripts">
         <h2 id="t-scripts">Scripts</h2>
-        <p className="ayuda">Un clic copia el script con los datos del cliente. Después solo pégalo en la herramienta de reportes.</p>
+        <p className="ayuda">Un clic copia el script con los datos capturados. Después solo pégalo en la herramienta de reportes.</p>
         <div className="botones">
           {SCRIPTS.map((s) => (
             <button
@@ -275,6 +271,7 @@ export default function App() {
           <div>
             <strong>{aviso.titulo}</strong>
             {aviso.texto ? <p>{aviso.texto}</p> : null}
+            {aviso.nota ? <p className="toast-nota">{aviso.nota}</p> : null}
           </div>
         </div>
       ) : null}

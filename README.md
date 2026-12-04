@@ -27,5 +27,5 @@ npm test        # pruebas de las reglas y los scripts
 
 ## Dónde cambiar cosas
 
-- `src/lib/scripts.js`: textos de los scripts. Campos: `{sn}`, `{potencia}`, `{modo}`, `{ip}`.
+- `src/lib/scripts.js`: textos de los scripts. Campos: `{potencia}`, `{rango}`, `{modo}`, `{ip}`, `{sn}`. Los scripts se copian aunque falten datos.
 - `src/lib/perfil.js`: reglas de detección y rango de potencia.

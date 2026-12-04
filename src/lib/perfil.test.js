@@ -58,10 +58,18 @@ describe('scripts', () => {
   const cliente = { sn: 'HWTC1A2B3C4D', potencia: -23, modo: 'Router', ip: 'Fija' };
   it('rellena el script de sin navegación', () => {
     expect(armarScript(SCRIPTS[0].texto, cliente)).toBe(
-      'Cliente reporta no tener navegación, confirma SN de ONT HWTC1A2B3C4D, se realiza monitoreo en LANWAN / NCE y se tiene potencia de -23 dBm, modo Router, IP fija, no se tiene notificación de FM durante llamada.',
+      'Cliente reporta no tener navegación, Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia en rango -23 dBm, modo Router vlan de IP fija. No se tiene notificación de FM durante llamada.',
     );
   });
-  it('avisa qué falta', () => {
-    expect(faltantes(SCRIPTS[0].texto, { sn: 'X' })).toEqual(['potencia', 'modo', 'tipo de IP']);
+  it('potencia fuera de rango cambia el texto', () => {
+    expect(armarScript(SCRIPTS[1].texto, { ...cliente, potencia: -29 })).toMatch(/potencia fuera de rango -29 dBm/);
+  });
+  it('se copia aunque no haya datos, sin espacios dobles', () => {
+    const t = armarScript(SCRIPTS[0].texto, {});
+    expect(t).toBe('Cliente reporta no tener navegación, Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia en rango, modo vlan de IP. No se tiene notificación de FM durante llamada.');
+    expect(faltantes(SCRIPTS[0].texto, {})).toEqual(['potencia', 'modo', 'tipo de IP']);
+  });
+  it('falla masiva no lleva campos', () => {
+    expect(faltantes(SCRIPTS[3].texto, {})).toEqual([]);
   });
 });
