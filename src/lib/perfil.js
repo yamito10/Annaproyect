@@ -93,14 +93,14 @@ export function detectarSN(texto) {
 
 // ---------- Formato de la NCE (tabla Name / Value copiada como texto) ----------
 //   Frame/Slot/Port/ONU ID:   0/2/7/4
-//   Alias:                    0200408140_EC_NOMBRE_DEL_CLIENTE
+//   Alias:                    0100000001_EC_NOMBRE_DEL_CLIENTE
 //   Service Profile:          EC_MA5675M_400-400-400-401-N
 //   Line Profile:             EC_MA5675_I-200_EV-1
 //   ONU General VAS Profile:  EC_MA5675M_2S_2_2_V_N      <- aquí viene 3D / 2S
 //   ONU Service Level Profile: alarm-policy_0
 //   Terminal Type:            MA5675M
 //   Software Version:         V8R016C00S202
-//   SN:                       4857544383D6EA33
+//   SN:                       48575443A1B2C3D4
 
 export const CAMPOS = {
   puerto: { etq: 'Frame/Slot/Port/ONU ID', re: 'Frame\\s*/\\s*Slot\\s*/\\s*Port\\s*/\\s*ONU\\s*ID' },

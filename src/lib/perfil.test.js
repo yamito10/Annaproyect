@@ -82,14 +82,14 @@ describe('scripts', () => {
 // Texto real copiado de la NCE (tabla Name / Value)
 const NCE = `Name\tValue
 Frame/Slot/Port/ONU ID:\t0/2/7/4
-Alias:\t0200408140_EC_HYDRA_TECHNOLOGIES_DE_MEXICO
+Alias:\t0100000001_EC_CLIENTE_DE_PRUEBA
 Service Profile:\tEC_MA5675M_400-400-400-401-N
 Line Profile:\tEC_MA5675_I-200_EV-1
 ONU General VAS Profile:\tEC_MA5675M_2S_2_2_V_N
 ONU Service Level Profile:\talarm-policy_0
 Terminal Type:\tMA5675M
 Software Version:\tV8R016C00S202
-SN:\t4857544383D6EA33`;
+SN:\t48575443A1B2C3D4`;
 
 describe('formato NCE', () => {
   const formatos = {
@@ -104,10 +104,10 @@ describe('formato NCE', () => {
       expect(d.nce).toBe(true);
       expect(d.modo).toBe('Bridge');
       expect(d.modoEv).toBe('2S en ONU General VAS Profile');
-      expect(d.sn).toBe('4857544383D6EA33');
+      expect(d.sn).toBe('48575443A1B2C3D4');
       expect(d.modelo).toBe('MA5675M');
       expect(d.puerto).toBe('0/2/7/4');
-      expect(d.cuenta).toBe('0200408140');
+      expect(d.cuenta).toBe('0100000001');
       expect(d.campos.servicio).toBe('EC_MA5675M_400-400-400-401-N');
       expect(d.campos.nivel).toBe('alarm-policy_0');
     });
@@ -117,15 +117,15 @@ describe('formato NCE', () => {
     expect(d.modo).toBe('Router');
   });
   it('un 3D dentro del SN o del alias no cuenta', () => {
-    const t = NCE.replace('4857544383D6EA33', '48575443AB12C_3D').replace('HYDRA', 'IMPRESION_3D').replace('_2S_', '_X_');
+    const t = NCE.replace('48575443A1B2C3D4', '48575443AB12C_3D').replace('CLIENTE', 'IMPRESION_3D').replace('_2S_', '_X_');
     expect(analizarPerfiles(t).modo).toBe('');
   });
 });
 
 // Tabla "Service Port Info" de la NCE
 const SPI = `Status\tName\tAlias\tConnection Type\tInterface Information\tService Type\tVLAN ID\tService Para\tUpstream Traffic Profile\tDownstream Traffic Profile\tDNET ID\tInner VLAN ID
-Fault\tVOIP152062217000844568\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:1\tMulti-Service VLAN\t121\tUser VLAN:401\t1MB_VOIP\t1MB_VOIP\t0\t--
-Fault\tHSI152062217000844568\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:2\tMulti-Service VLAN\t124\tUser VLAN:400\t200MB_HSI\t200MB_HSI\t0\t--`;
+Fault\tVOIP100000000000000001\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:1\tMulti-Service VLAN\t121\tUser VLAN:401\t1MB_VOIP\t1MB_VOIP\t0\t--
+Fault\tHSI100000000000000001\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:2\tMulti-Service VLAN\t124\tUser VLAN:400\t200MB_HSI\t200MB_HSI\t0\t--`;
 
 describe('VLAN ID de Service Port Info', () => {
   const casos = {
@@ -154,7 +154,7 @@ describe('VLAN ID de Service Port Info', () => {
     const d = analizarPerfiles(NCE.replace('Frame/Slot/Port/ONU ID:\t0/2/7/4', 'Frame/Slot/Port/ONU ID:\t0/2/7/4\tRunning Status:\tOffline') + '\n' + SPI);
     expect(d.modo).toBe('Bridge');
     expect(d.ip).toBe('Fija');
-    expect(d.sn).toBe('4857544383D6EA33');
+    expect(d.sn).toBe('48575443A1B2C3D4');
     expect(d.estado).toBe('Offline');
     expect(d.puerto).toBe('0/2/7/4');
   });
