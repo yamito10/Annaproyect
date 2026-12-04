@@ -11,6 +11,8 @@ const ICONOS = {
   sin: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16" /><path d="M5 5l14 14" /></>,
   lenta: <><path d="M4 16.5a8 8 0 1 1 16 0" /><path d="M12 16.5L8.5 12" /></>,
   inter: <path d="M2.5 12h4l2-5 3 10 3-8 2 3h5" />,
+  fo_no: <><path d="M4 11.5L12 5l8 6.5V20H4z" strokeDasharray="2.6 2.4" /><path d="M3 21L21 3" /></>,
+  fo_si: <><path d="M4 11.5L12 5l8 6.5V20H4z" /><circle className="led" cx="12" cy="14.5" r="2.2" /></>,
   masiva: <><circle cx="12" cy="11" r="1.8" /><path d="M12 13v7M8 6.5a6 6 0 0 0 0 9M16 6.5a6 6 0 0 1 0 9M5 4a9.8 9.8 0 0 0 0 14M19 4a9.8 9.8 0 0 1 0 14" /></>,
 };
 

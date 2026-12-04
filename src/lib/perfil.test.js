@@ -69,6 +69,11 @@ describe('scripts', () => {
     expect(t).toBe('Cliente reporta no tener navegación, Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia en rango, modo vlan de IP. No se tiene notificación de FM durante llamada.');
     expect(faltantes(SCRIPTS[0].texto, {})).toEqual(['potencia', 'modo', 'tipo de IP']);
   });
+  it('corte FO en sitio lleva el SN', () => {
+    const fo = SCRIPTS.find((s) => s.id === 'fo_si');
+    expect(armarScript(fo.texto, cliente)).toMatch(/^Cliente reporta no tener servicio de dato, Confirma SN de ONT HWTC1A2B3C4D comenta que tiene Led LOS en rojo\./);
+    expect(armarScript(fo.texto, {})).toMatch(/Confirma SN de ONT comenta/);
+  });
   it('falla masiva no lleva campos', () => {
     expect(faltantes(SCRIPTS[3].texto, {})).toEqual([]);
   });

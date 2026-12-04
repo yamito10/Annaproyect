@@ -28,6 +28,16 @@ export const SCRIPTS = [
     nombre: 'Falla masiva',
     texto: 'Cliente reporta no tener servicio de internet, se realiza monitoreo en herramienta UX y se detecta offline con alarma de LOS. Se confirma en plataforma NOC FM en curso por corte en OLT.',
   },
+  {
+    id: 'fo_no',
+    nombre: 'Corte FO no está en sitio',
+    texto: 'Cliente reporta no tener servicio de dato, cliente no esta en sitio, se pide confirmar Numero de serie de ONT pero no logra brindar. Se realiza Monitoreo en LANWAN / NCE y se detecta ONT offline con alarma de LOS. Se descarta FM en plataforma NOC.',
+  },
+  {
+    id: 'fo_si',
+    nombre: 'Corte FO sí está en sitio',
+    texto: 'Cliente reporta no tener servicio de dato, Confirma SN de ONT {sn} comenta que tiene Led LOS en rojo. Indica conexiones físicas correctas y menciona que ya realizó reinicio de ONT pero persiste. Se realiza Monitoreo en LANWAN / NCE y se detecta ONT offline con alarma de LOS. Se descarta FM en plataforma NOC.',
+  },
 ];
 
 const NOMBRES = { sn: 'SN', potencia: 'potencia', modo: 'modo', ip: 'tipo de IP' };
