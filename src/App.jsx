@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import Modal from './components/Modal.jsx';
 import Check from './components/Check.jsx';
 import EditorScripts from './components/EditorScripts.jsx';
-import { analizarPerfiles, leerPotencia, estadoPotencia, leerRxDeTexto, RANGO } from './lib/perfil.js';
+import { analizarPerfiles, leerPotencia, estadoPotencia, leerRxDeTexto, RANGO, esLineaNat8 } from './lib/perfil.js';
 import { armarScript, faltantes, cargarScripts, guardarScripts } from './lib/scripts.js';
 
 const VACIO = { sn: '', modo: '', ip: '', vlan: '', potencia: null };
@@ -267,10 +267,10 @@ export default function App() {
             <span className="fila-n">
               {b.ip ? 'Elegido a mano'
                 : det.formato === 'ficha'
-                  ? (det.vlan && det.ip ? `Service VLAN ${det.vlan} (User VLAN 400) termina en ${det.vlan.slice(-1)}`
-                    : det.vlan ? `Service VLAN ${det.vlan} (User VLAN 400) no termina en 2, 5 o 4: elige a mano`
+                  ? (det.vlan && det.ip ? `Service VLAN ${det.vlan} (User VLAN 400) termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}`
+                    : det.vlan ? `Service VLAN ${det.vlan} (User VLAN 400) no termina en ${esLineaNat8(det.lineProfile) ? '2, 5, 4 u 8' : '2, 5 o 4'}: elige a mano`
                       : det.vlans.length ? 'No se encontró la User VLAN 400: elige a mano' : 'Pega también la tabla Service VLAN / User VLAN')
-                  : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega también Service Port Info para leer la VLAN ID'}
+                  : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega también Service Port Info para leer la VLAN ID'}
             </span>
           </div>
           {det.vlans.length > 1 || (det.vlans.length && !det.ip) ? (
@@ -320,6 +320,7 @@ export default function App() {
             <tr><th>VLAN termina en 2</th><td>IP NAT</td></tr>
             <tr><th>VLAN termina en 5</th><td>IP dinámica</td></tr>
             <tr><th>VLAN termina en 4</th><td>IP fija</td></tr>
+            <tr><th>VLAN termina en 8 (solo con LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M)</th><td>IP NAT</td></tr>
             <tr><th>Potencia de la ONT</th><td>Válida de −27 a −7 dBm</td></tr>
             <tr><th>Rx Optical Power</th><td>Se lee de ONU Optical Module Info</td></tr>
           </tbody>

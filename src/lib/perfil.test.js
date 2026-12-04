@@ -314,3 +314,66 @@ describe('formato ficha del sistema', () => {
     expect(analizarPerfiles(FICHA.replace('N° SERIE', 'Número de serie')).sn).toBe('485754435CCCD4A5');
   });
 });
+
+// Escenario LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M: la Service VLAN puede terminar en 8 = NAT (datos ficticios)
+const FICHA_8 = `N° SERIE\t48575443B2C3D4E5 ONT Huawei
+OLT\tOLT_EJEMPLO_MTY
+FRAME/SLOT/PUERTO/ONT ID\t3/14/12/2
+IP OLT\t10.0.0.140
+IP ONT\t10.0.0.128
+NOMBRE\tCLIENTE DE PRUEBA DOS
+CUENTA\t0100000003
+MODELO\tHG8145V5
+LINE PROFILE\tEC_IU_IFPD_T-3_V-4_C_A_M
+SERVICE PROFILE\tEC_8145_420-420-420-420-401
+VAS PROFILE\tEC_8145_3D_3_3_3_V_A_M
+VER SOFTWARE\tV5R022C00S298
+IP WAN 1\t10.0.0.128
+IP WAN 2\t
+DNS
+
+Service VLAN\tUser VLAN\tPerfil Bajada\tPerfil Subida\tGEMPORTID\tAcción\tQuitar/Agregar Megas
+361\t401\t1MB_VOIP\t1MB_VOIP\t1\t\tNo disponible
+1442\t420\tHSI_AAA\tHSI_AAA\t0\t\tNo disponible
+1448\t400\tHSI_AAA\tHSI_AAA\t0\t\tNo disponible`;
+
+describe('LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M: terminación 8 = NAT', () => {
+  it('ejemplo real: User VLAN 400 -> 1448 termina en 8 -> NAT', () => {
+    const d = analizarPerfiles(FICHA_8);
+    expect(d.formato).toBe('ficha');
+    expect(d.vlan).toBe('1448');
+    expect(d.ip).toBe('NAT');
+    expect(d.ipRegla).toBe('8');
+    expect(d.modo).toBe('Router');
+    expect(d.sn).toBe('48575443B2C3D4E5');
+    expect(d.cuenta).toBe('0100000003');
+  });
+  it('no toma la fila de User VLAN 420 (1442)', () => {
+    expect(analizarPerfiles(FICHA_8).vlan).not.toBe('1442');
+    // aunque la 420 termine en 8 y la 400 en 4, manda la 400
+    const t = FICHA_8.replace('1442\t420', '1448\t420').replace('1448\t400', '1444\t400');
+    expect(analizarPerfiles(t).vlan).toBe('1444');
+    expect(analizarPerfiles(t).ip).toBe('Fija');
+  });
+  it('con ese LINE PROFILE se mantienen las reglas 2, 5 y 4', () => {
+    expect(analizarPerfiles(FICHA_8.replace('1448\t400', '1442\t400')).ip).toBe('NAT');
+    expect(analizarPerfiles(FICHA_8.replace('1448\t400', '1445\t400')).ip).toBe('Dinámica');
+    expect(analizarPerfiles(FICHA_8.replace('1448\t400', '1444\t400')).ip).toBe('Fija');
+    expect(analizarPerfiles(FICHA_8.replace('1448\t400', '1442\t400')).ipRegla).toBe('');
+  });
+  it('con otro LINE PROFILE la terminación 8 no es NAT', () => {
+    const d = analizarPerfiles(FICHA_8.replace('EC_IU_IFPD_T-3_V-4_C_A_M', 'EC_IU_V-1_A'));
+    expect(d.vlan).toBe('1448');
+    expect(d.ip).toBe('');
+  });
+  it('acepta el LINE PROFILE con dos puntos, espacios o minúsculas', () => {
+    expect(analizarPerfiles(FICHA_8.replace('LINE PROFILE\tEC_IU_IFPD_T-3_V-4_C_A_M', 'LINE PROFILE: ec_iu_ifpd_t-3_v-4_c_a_m ')).ip).toBe('NAT');
+  });
+  it('también aplica al formato de tablas de la NCE', () => {
+    const nce = 'Line Profile:\tEC_IU_IFPD_T-3_V-4_C_A_M\nONU General VAS Profile:\tEC_8145_3D_3_3_3_V_A_M\nTerminal Type:\tHG8145V5\n\n'
+      + 'Status\tName\tService Type\tVLAN ID\tService Para\nNormal\tHSI1\tMulti-Service VLAN\t1448\tUser VLAN:400';
+    const d = analizarPerfiles(nce);
+    expect(d.vlan).toBe('1448');
+    expect(d.ip).toBe('NAT');
+  });
+});

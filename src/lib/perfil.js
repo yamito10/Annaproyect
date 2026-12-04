@@ -4,12 +4,28 @@
 //   VLAN termina en 2 -> IP NAT
 //   VLAN termina en 5 -> IP dinámica
 //   VLAN termina en 4 -> IP fija
+//   VLAN termina en 8 -> IP NAT, solo con LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M
 //   (la VLAN es la VLAN ID de Service Port Info, fila HSI / internet)
 //   Potencia válida: de -27 a -7 dBm
 
 export const RANGO = { min: -27, max: -7 };
 
 export const TIPO_POR_DIGITO = { 2: 'NAT', 5: 'Dinámica', 4: 'Fija' };
+
+// Escenario adicional: con este LINE PROFILE la VLAN también puede terminar en 8, y eso es NAT.
+// Las reglas 2, 5 y 4 siguen igual.
+export const LINE_PROFILE_NAT_8 = 'EC_IU_IFPD_T-3_V-4_C_A_M';
+export const esLineaNat8 = (lineProfile = '') => lineProfile.replace(/\s+/g, '').toUpperCase() === LINE_PROFILE_NAT_8;
+
+export function tipoDeVlan(vlan, lineProfile = '') {
+  const d = String(vlan).slice(-1);
+  if (d === '8' && esLineaNat8(lineProfile)) return 'NAT';
+  return TIPO_POR_DIGITO[d] || '';
+}
+
+// Recalcula el tipo de cada VLAN según el LINE PROFILE leído
+const conLinea = (vlans, lineProfile) => vlans.map((v) => ({ ...v, tipo: tipoDeVlan(v.vlan, lineProfile) }));
+const reglaDe = (vlan) => (vlan && vlan.tipo && vlan.vlan.slice(-1) === '8' ? '8' : '');
 
 const lineaDe = (texto, re) => (texto.split('\n').find((l) => re.test(l)) || '').trim();
 
@@ -200,10 +216,11 @@ export function leerTablaVlans(texto) {
     if (!m) continue;
     if (!conEncabezado && !/HSI|VOIP|IPTV|MB_|INTERNET|VOZ/i.test(l)) continue;
     const vlan = String(+m[1]);
-    if (+vlan < 1 || +vlan > 4094 || filas.some((f) => f.vlan === vlan)) continue;
+    const userVlan = String(+m[2]);
+    if (+vlan < 1 || +vlan > 4094 || filas.some((f) => f.vlan === vlan && f.userVlan === userVlan)) continue;
     filas.push({
       vlan,
-      userVlan: String(+m[2]),
+      userVlan,
       perfil: m[3],
       tipo: TIPO_POR_DIGITO[vlan.slice(-1)] || '',
       servicio: servicioDe(`${m[3]} ${m[4] || ''}`),
@@ -225,7 +242,7 @@ export function analizarPerfiles(texto = '') {
   // Etiquetas que solo tiene la ficha (las tablas de la NCE no las usan)
   if (['sn', 'puerto', 'cuenta', 'modelo', 'nombre', 'vas'].filter((k) => f[k]).length >= 2) {
     const modo = modoDeCampos(f, CAMPOS_FICHA, ['vas']);
-    const vlans = leerTablaVlans(texto);
+    const vlans = conLinea(leerTablaVlans(texto), f.linea);
     const principal = vlanPrincipalFicha(vlans);
     return {
       nce: true,
@@ -244,6 +261,8 @@ export function analizarPerfiles(texto = '') {
       vlans,
       vlan: principal ? principal.vlan : '',
       ip: principal ? principal.tipo : '',
+      ipRegla: reglaDe(principal),
+      lineProfile: f.linea || '',
     };
   }
   return analizarNCE(texto);
@@ -257,7 +276,7 @@ function analizarNCE(texto) {
   let modo, vlans;
   if (nce) {
     modo = modoDeCampos(c);
-    vlans = detectarVlans(texto);
+    vlans = conLinea(detectarVlans(texto), c.linea);
   } else {
     // Texto libre: se ignoran las líneas de SN y alias para no confundir el 3D de una serie
     const libre = texto.split('\n').filter((l) => !/^\s*(sn|serial(\s*number)?|serie|alias)\s*[:=\t ]/i.test(l)).join('\n');
@@ -281,6 +300,8 @@ function analizarNCE(texto) {
     vlans,
     vlan: principal ? principal.vlan : '',
     ip: principal ? principal.tipo : '',
+    ipRegla: reglaDe(principal),
+    lineProfile: c.linea || '',
   };
 }
 

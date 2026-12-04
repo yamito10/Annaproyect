@@ -12,6 +12,7 @@ se escribe la potencia, y con un clic se copia el script del reporte ya rellenad
 | VLAN termina en 2      | IP NAT       |
 | VLAN termina en 5      | IP dinámica  |
 | VLAN termina en 4      | IP fija      |
+| VLAN termina en 8      | IP NAT, solo con LINE PROFILE `EC_IU_IFPD_T-3_V-4_C_A_M` |
 | Potencia −27 a −7 dBm  | Dentro de rango (palomita verde) |
 
 Formato esperado: la **ficha del cliente** pegada como texto (N° SERIE, MODELO,
@@ -21,6 +22,8 @@ FRAME/SLOT/PUERTO/ONT ID, CUENTA, SERVICE PROFILE, VAS PROFILE...) más la tabla
 - El 3D / 2S se busca solo en **VAS PROFILE**.
 - La VLAN es la **Service VLAN de la fila con User VLAN 400**
   (ej. `184 400 HSI_AAA ...` → 184 termina en 4 → IP fija). Las demás filas no cuentan.
+- Con LINE PROFILE `EC_IU_IFPD_T-3_V-4_C_A_M` la Service VLAN también puede terminar en 8, y eso es IP NAT
+  (ej. `1448 400 HSI_AAA ...` → NAT). Las reglas 2, 5 y 4 siguen igual. La fila de User VLAN 420 no cuenta.
 - Si no hay fila con User VLAN 400, el tipo de IP se elige a mano.
 
 Como respaldo también se lee el formato de tablas de la NCE (ONU Details / Service Port Info).
