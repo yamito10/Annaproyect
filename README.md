@@ -1,28 +1,31 @@
-# Diagnóstico ONT
+# Asistente ONT
 
-Portal en React para apoyar el monitoreo nivel 1: se pega la información técnica cruda
-de la OLT/ONT y la potencia, y el portal detecta:
+Portal en React + Vite para monitoreo nivel 1. Se pegan los perfiles de la ONT en un modal,
+se escribe la potencia, y con un clic se copia el script del reporte ya rellenado.
 
-- **Modo de la ONT**: Router o Bridge (usa solo el bloque WAN de INTERNET, ignora TR069/VOIP).
-- **Tipo de IP**: Nateada (privada o CGNAT 100.64/10), Dinámica (DHCP/PPPoE) o Fija (estática).
-- **Potencia Rx**: dentro de rango entre −27 y −7 dBm (límites incluidos).
-- SN, equipo, estado, última causa de caída, VLAN.
+## Reglas que aplica
 
-Cada detección muestra la línea que la originó y se puede corregir a mano.
-Los botones de situación (Sin navegación, Navegación lenta, Intermitencia, Falla masiva)
-generan el texto listo para copiar a la herramienta de reportes.
+| En los perfiles        | Significa    |
+|------------------------|--------------|
+| 3D                     | Modo Router  |
+| 2S                     | Modo Bridge  |
+| VLAN termina en 2      | IP NAT       |
+| VLAN termina en 5      | IP dinámica  |
+| VLAN termina en 4      | IP fija      |
+| Potencia −27 a −7 dBm  | Dentro de rango (palomita verde) |
+
+Si algo no se detecta, se elige a mano en el mismo modal.
 
 ## Uso
 
 ```bash
 npm install
-npm run dev     # desarrollo
-npm run build   # genera dist/ (se puede abrir desde cualquier servidor estático)
-npm test        # pruebas del motor de análisis
+npm run dev     # desarrollo en http://localhost:5173
+npm run build   # genera dist/ para subir a un servidor
+npm test        # pruebas de las reglas y los scripts
 ```
 
 ## Dónde cambiar cosas
 
-- `src/lib/plantillas.js`: plantillas de cada situación (aquí va el script oficial).
-- `src/lib/parser.js`: reglas de detección y rango de potencia (`RANGO`).
-- `src/lib/ejemplo.js`: caso de ejemplo que se carga al abrir.
+- `src/lib/scripts.js`: textos de los scripts. Campos: `{sn}`, `{potencia}`, `{modo}`, `{ip}`.
+- `src/lib/perfil.js`: reglas de detección y rango de potencia.

@@ -1,273 +1,283 @@
-import { useMemo, useState, useRef, useEffect } from 'react';
-import Captura from './components/Captura.jsx';
-import Deteccion from './components/Deteccion.jsx';
-import Medidor from './components/Medidor.jsx';
+import { useEffect, useMemo, useState } from 'react';
+import Modal from './components/Modal.jsx';
 import Check from './components/Check.jsx';
-import { analizar } from './lib/parser.js';
-import { SITUACIONES, generarReporte } from './lib/plantillas.js';
-import { EJEMPLO_INFO, EJEMPLO_POTENCIA } from './lib/ejemplo.js';
+import { analizarPerfiles, leerPotencia, estadoPotencia, RANGO } from './lib/perfil.js';
+import { SCRIPTS, armarScript, faltantes } from './lib/scripts.js';
+
+const VACIO = { sn: '', modo: '', ip: '', vlan: '', potencia: null };
+const BORRADOR = { texto: '', potencia: '', sn: null, modo: null, ip: null };
 
 const ICONOS = {
-  sin: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16" /><path className="corte" d="M4.5 4.5l15 15" /></>,
-  lenta: <><path d="M4 16.5a8 8 0 1 1 16 0" /><path d="M12 16.5L8 12" /><circle cx="12" cy="16.5" r="1.2" /></>,
+  sin: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16" /><path d="M5 5l14 14" /></>,
+  lenta: <><path d="M4 16.5a8 8 0 1 1 16 0" /><path d="M12 16.5L8.5 12" /></>,
   inter: <path d="M2.5 12h4l2-5 3 10 3-8 2 3h5" />,
-  masiva: <><circle cx="12" cy="10" r="1.8" /><path d="M12 12v8M8.5 20h7M8 6a5.6 5.6 0 0 0 0 8M16 6a5.6 5.6 0 0 1 0 8M5.2 3.4a9.4 9.4 0 0 0 0 13.2M18.8 3.4a9.4 9.4 0 0 1 0 13.2" /></>,
+  masiva: <><circle cx="12" cy="11" r="1.8" /><path d="M12 13v7M8 6.5a6 6 0 0 0 0 9M16 6.5a6 6 0 0 1 0 9M5 4a9.8 9.8 0 0 0 0 14M19 4a9.8 9.8 0 0 1 0 14" /></>,
 };
 
-const horaLocal = () => {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-};
+async function copiarTexto(texto) {
+  try {
+    await navigator.clipboard.writeText(texto);
+  } catch {
+    const t = document.createElement('textarea');
+    t.value = texto;
+    t.style.position = 'fixed';
+    t.style.opacity = '0';
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+}
 
 export default function App() {
-  const [info, setInfo] = useState(EJEMPLO_INFO);
-  const [pot, setPot] = useState(EJEMPLO_POTENCIA);
-  const [esEjemplo, setEsEjemplo] = useState(true);
-  const [cuenta, setCuenta] = useState('');
-  const [ov, setOv] = useState({ modo: null, ip: null });
-  const [sit, setSit] = useState(null);
-  const [masiva, setMasiva] = useState({ zona: '', afectados: '', hora: '' });
-  const [texto, setTexto] = useState('');
-  const [editado, setEditado] = useState(false);
-  const [copiado, setCopiado] = useState(0);
-  const salida = useRef(null);
+  const [cliente, setCliente] = useState(VACIO);
+  const [modal, setModal] = useState(null); // 'datos' | 'guia' | null
+  const [b, setB] = useState(BORRADOR);
+  const [aviso, setAviso] = useState(null);
+  const [copiado, setCopiado] = useState(null);
 
-  const auto = useMemo(() => analizar(info, pot), [info, pot]);
+  const det = useMemo(() => analizarPerfiles(b.texto), [b.texto]);
+  const efectivo = {
+    sn: b.sn ?? det.sn,
+    modo: b.modo ?? det.modo,
+    ip: b.ip ?? det.ip,
+  };
+  const pot = leerPotencia(b.potencia);
+  const estPot = estadoPotencia(pot);
 
-  // Aplica las correcciones manuales sobre lo detectado
-  const d = useMemo(() => {
-    const r = { ...auto };
-    if (ov.modo) r.modo = ov.modo;
-    if (ov.ip) {
-      r.ipTipo = ov.ip;
-      if (!r.ip && ov.ip !== 'Nateada') r.ipDet = '';
-    }
-    return r;
-  }, [auto, ov]);
+  const abrirDatos = () => {
+    setB({
+      ...BORRADOR,
+      texto: cliente.texto || '',
+      potencia: cliente.potencia == null ? '' : String(cliente.potencia),
+      sn: cliente.snManual ? cliente.sn : null,
+      modo: cliente.modoManual ? cliente.modo : null,
+      ip: cliente.ipManual ? cliente.ip : null,
+    });
+    setModal('datos');
+  };
 
-  const estadoModo = !d.modo ? 'none' : d.modo === 'Revisar' ? 'warn' : 'ok';
-  const estadoIP = d.ipTipo ? 'ok' : d.ipDet ? 'warn' : 'none';
+  const guardar = () => {
+    setCliente({
+      texto: b.texto,
+      sn: efectivo.sn.trim().toUpperCase(),
+      modo: efectivo.modo,
+      ip: efectivo.ip,
+      vlan: det.vlan,
+      potencia: pot,
+      snManual: b.sn != null,
+      modoManual: b.modo != null,
+      ipManual: b.ip != null,
+    });
+    setModal(null);
+    mostrarAviso('ok', 'Datos guardados', 'Ya puedes copiar los scripts.');
+  };
 
-  const generado = useMemo(
-    () => generarReporte(sit || 'resumen', d, { cuenta, ...masiva }),
-    [sit, d, cuenta, masiva],
-  );
+  const nuevoCliente = () => {
+    setCliente(VACIO);
+    setB(BORRADOR);
+    mostrarAviso('ok', 'Listo para un nuevo cliente', '');
+  };
 
-  // El texto del reporte se regenera solo, salvo que se haya editado a mano
+  function mostrarAviso(k, titulo, texto) {
+    setAviso({ k, titulo, texto, id: Date.now() });
+  }
+
   useEffect(() => {
-    if (!editado) setTexto(generado);
-  }, [generado, editado]);
-
-  const nuevoCaso = () => {
-    setOv({ modo: null, ip: null });
-    setEditado(false);
-    setEsEjemplo(false);
-  };
-
-  // Si el ejemplo sigue cargado, lo que se pegue reemplaza el ejemplo completo
-  const pegar = (setter) => (e) => {
-    if (esEjemplo) {
-      e.preventDefault();
-      setInfo(''); setPot('');
-      setter(e.clipboardData.getData('text'));
-    }
-    nuevoCaso();
-  };
-
-  const cambiarInfo = (v) => { setInfo(v); if (esEjemplo) setEsEjemplo(false); };
-  const cambiarPot = (v) => { setPot(v); if (esEjemplo) setEsEjemplo(false); };
-
-  const limpiar = () => {
-    setInfo(''); setPot(''); setCuenta(''); setSit(null);
-    setMasiva({ zona: '', afectados: '', hora: '' });
-    nuevoCaso();
-  };
-
-  const cargarEjemplo = () => {
-    setInfo(EJEMPLO_INFO); setPot(EJEMPLO_POTENCIA); setOv({ modo: null, ip: null });
-    setEditado(false); setEsEjemplo(true);
-  };
-
-  const elegirSituacion = (id) => {
-    const nueva = sit === id ? null : id;
-    setSit(nueva);
-    setEditado(false);
-    if (nueva === 'masiva' && !masiva.hora) setMasiva((m) => ({ ...m, hora: horaLocal() }));
-  };
-
-  const copiar = async () => {
-    try {
-      await navigator.clipboard.writeText(texto);
-    } catch {
-      salida.current?.select();
-      document.execCommand('copy');
-    }
-    setCopiado((n) => n + 1);
-  };
+    if (!aviso) return undefined;
+    const t = setTimeout(() => setAviso(null), aviso.k === 'ok' ? 3600 : 4200);
+    return () => clearTimeout(t);
+  }, [aviso]);
 
   useEffect(() => {
     if (!copiado) return undefined;
-    const t = setTimeout(() => setCopiado(0), 2200);
+    const t = setTimeout(() => setCopiado(null), 1800);
     return () => clearTimeout(t);
   }, [copiado]);
 
-  const datos = [
-    ['SN', d.sn],
-    ['Equipo', d.modelo],
-    ['Estado', d.estado && d.estadoCrudo && d.estado !== d.estadoCrudo ? `${d.estado} (${d.estadoCrudo})` : d.estado],
-    ['Última caída', d.causa],
-    ['Hora de caída', d.caida],
-    ['Descripción', d.desc],
-    ['VLAN', d.vlan],
-    ['IP WAN', d.ip],
-    ['Asignación', d.acceso],
-  ].filter(([, v]) => v);
+  const usarScript = async (s) => {
+    const falta = faltantes(s.texto, cliente);
+    if (falta.length) {
+      mostrarAviso('bad', `Falta capturar: ${falta.join(', ')}`, 'Completa los datos de la ONT para copiar el script.');
+      abrirDatos();
+      return;
+    }
+    const texto = armarScript(s.texto, cliente);
+    await copiarTexto(texto);
+    setCopiado(s.id);
+    mostrarAviso('ok', `${s.nombre}: copiado`, texto);
+  };
+
+  const fichas = [
+    { k: 'SN de la ONT', v: cliente.sn, est: cliente.sn ? 'ok' : 'none', mono: true },
+    { k: 'Modo', v: cliente.modo, est: cliente.modo ? 'ok' : 'none' },
+    { k: 'Tipo de IP', v: cliente.ip ? `IP ${cliente.ip}` : '', sub: cliente.vlan ? `VLAN ${cliente.vlan}` : '', est: cliente.ip ? 'ok' : 'none' },
+    {
+      k: 'Potencia',
+      v: cliente.potencia == null ? '' : `${cliente.potencia} dBm`,
+      sub: cliente.potencia == null ? '' : estadoPotencia(cliente.potencia) === 'ok' ? 'Dentro de rango' : 'Fuera de rango',
+      est: estadoPotencia(cliente.potencia),
+    },
+  ];
+  const hayDatos = fichas.some((f) => f.v);
 
   return (
-    <>
-      <header className="top band">
-        <div className="ancho top-in">
+    <div className="pagina">
+      <header className="cabecera">
+        <div className="marca">
+          <span className="logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="3" /><circle cx="7.5" cy="12" r="1.2" /><circle cx="11.5" cy="12" r="1.2" /><path d="M15 12h3" /></svg>
+          </span>
           <div>
-            <h1>Diagnóstico ONT</h1>
-            <p>Pega la información técnica y la potencia. Revisa lo detectado, elige la situación y copia el texto al reporte.</p>
-          </div>
-          <div className="top-acc">
-            <button type="button" className="btn-claro" onClick={cargarEjemplo}>Cargar ejemplo</button>
-            <button type="button" className="btn-claro" onClick={limpiar}>Nuevo cliente</button>
+            <h1>Asistente ONT</h1>
+            <p>Captura los datos de la ONT y copia el script del reporte.</p>
           </div>
         </div>
+        <button type="button" className="btn" onClick={() => setModal('guia')}>Guía rápida</button>
       </header>
 
-      <main className="band">
-        <div className="ancho rejilla">
-          <section className="entradas" aria-label="Captura">
-            {esEjemplo ? <p className="aviso">Hay un caso de ejemplo cargado. Pulsa “Nuevo cliente” para empezar con recuadros vacíos.</p> : null}
-            <Captura
-              id="info"
-              titulo="Información técnica cruda"
-              ayuda="Salida de la OLT o de la ONT: display ont info, wan-info, show gpon onu detail-info…"
-              placeholder={'Ejemplo:\n  Run state        : online\n  Connection type  : IP routed\n  IPv4 access type : PPPoE\n  IPv4 address     : 100.72.18.45'}
-              valor={info}
-              onChange={cambiarInfo}
-              onPaste={pegar(setInfo)}
-              filas={14}
-            />
-            <Captura
-              id="potencia"
-              titulo="Potencia de la ONT"
-              ayuda="Pega la salida de optical-info o escribe solo el valor, por ejemplo −19.52"
-              placeholder="Rx optical power(dBm) : -19.52"
-              valor={pot}
-              onChange={cambiarPot}
-              onPaste={pegar(setPot)}
-              filas={4}
-            />
-            <div className="campo">
-              <label htmlFor="cuenta">Cuenta o cliente</label>
-              <input id="cuenta" value={cuenta} onChange={(e) => setCuenta(e.target.value)} placeholder={d.desc || 'Número de cuenta'} autoComplete="off" />
-            </div>
-          </section>
-
-          <section className="resultados" aria-label="Diagnóstico">
-            <Medidor d={d} />
-            <Deteccion
-              titulo="Modo de la ONT"
-              valor={d.modo === 'Revisar' ? 'Revisar' : d.modo}
-              detalle={d.modo === 'Revisar' ? 'Hay señales de router y de bridge: confirma con el botón correcto.' : ''}
-              evidencia={!ov.modo && d.modoEv ? [d.modoEv] : []}
-              estado={estadoModo}
-              opciones={['Router', 'Bridge']}
-              manual={!!ov.modo}
-              onElegir={(v) => setOv((o) => ({ ...o, modo: v }))}
-            />
-            <Deteccion
-              titulo="Tipo de IP"
-              valor={d.ipTipo}
-              detalle={[d.ip, d.ipDet].filter(Boolean).join(' · ')}
-              evidencia={ov.ip ? [] : d.ipEvidencia}
-              estado={estadoIP}
-              opciones={['Nateada', 'Dinámica', 'Fija']}
-              manual={!!ov.ip}
-              onElegir={(v) => setOv((o) => ({ ...o, ip: v }))}
-            />
-            <div className="datos">
-              <p className="det-k">Datos encontrados</p>
-              {datos.length ? (
-                <dl>
-                  {datos.map(([k, v]) => (
-                    <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
-                  ))}
-                </dl>
-              ) : (
-                <p className="vacio">Aún no hay datos. Pega la salida de la OLT o de la ONT en el recuadro de información técnica.</p>
-              )}
-            </div>
-          </section>
+      <section className="tarjeta cliente" aria-labelledby="t-cliente">
+        <div className="tarjeta-top">
+          <h2 id="t-cliente">Cliente en atención</h2>
+          <div className="acciones">
+            {hayDatos ? <button type="button" className="btn" onClick={nuevoCliente}>Nuevo cliente</button> : null}
+            <button type="button" className="btn btn-azul" onClick={abrirDatos}>
+              {hayDatos ? 'Editar datos' : 'Pegar perfiles de la ONT'}
+            </button>
+          </div>
         </div>
-      </main>
-
-      <section className="band sit" aria-labelledby="sit-t">
-        <div className="ancho">
-          <h2 id="sit-t">Situación del cliente</h2>
-          <div className="sit-botones">
-            {SITUACIONES.map((s) => (
-              <button
-                type="button"
-                key={s.id}
-                className={`sit-b sit-${s.id}`}
-                aria-pressed={sit === s.id}
-                onClick={() => elegirSituacion(s.id)}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">{ICONOS[s.id]}</svg>
-                <span>{s.nombre}</span>
-                {sit === s.id ? <Check k="ok" size={22} /> : null}
-              </button>
-            ))}
-          </div>
-
-          {sit === 'masiva' ? (
-            <div className="masiva">
-              <div className="campo">
-                <label htmlFor="zona">Zona, OLT o puerto</label>
-                <input id="zona" value={masiva.zona} onChange={(e) => setMasiva({ ...masiva, zona: e.target.value })} placeholder="OLT Norte 0/1/3" />
-              </div>
-              <div className="campo">
-                <label htmlFor="afectados">Clientes afectados</label>
-                <input id="afectados" inputMode="numeric" value={masiva.afectados} onChange={(e) => setMasiva({ ...masiva, afectados: e.target.value })} placeholder="48" />
-              </div>
-              <div className="campo">
-                <label htmlFor="hora">Inicio</label>
-                <input id="hora" type="time" value={masiva.hora} onChange={(e) => setMasiva({ ...masiva, hora: e.target.value })} />
+        <div className="fichas">
+          {fichas.map((f) => (
+            <div className={`ficha ficha-${f.est}`} key={f.k}>
+              <Check k={f.est} firma={f.v} size={26} />
+              <div>
+                <p className="ficha-k">{f.k}</p>
+                <p className={`ficha-v ${f.mono && f.v ? 'mono' : ''}`}>{f.v || 'Sin capturar'}</p>
+                {f.sub ? <p className="ficha-s">{f.sub}</p> : null}
               </div>
             </div>
-          ) : null}
-
-          <div className="reporte">
-            <div className="rep-top">
-              <label htmlFor="salida">{sit ? `Texto para el reporte: ${SITUACIONES.find((s) => s.id === sit).nombre}` : 'Resumen técnico (elige una situación para el reporte)'}</label>
-              {editado ? (
-                <button type="button" className="mini" onClick={() => setEditado(false)}>Regenerar</button>
-              ) : null}
-            </div>
-            <textarea
-              id="salida"
-              ref={salida}
-              rows={Math.max(8, texto.split('\n').length + 1)}
-              value={texto}
-              spellCheck={false}
-              onChange={(e) => { setTexto(e.target.value); setEditado(true); }}
-            />
-            <div className="rep-pie">
-              <p>{editado ? 'Editado a mano: ya no se actualiza solo.' : 'Se actualiza con cada cambio. Puedes editarlo antes de copiar.'}</p>
-              <button type="button" className={`copiar ${copiado ? 'hecho' : ''}`} onClick={copiar} disabled={!texto.trim()}>
-                {copiado ? <Check k="ok" firma={String(copiado)} size={22} /> : null}
-                <span>{copiado ? 'Copiado' : 'Copiar texto'}</span>
-              </button>
-            </div>
-            <p className="nota">Plantillas provisionales; se reemplazan con el script oficial.</p>
-          </div>
+          ))}
         </div>
       </section>
-    </>
+
+      <section className="scripts" aria-labelledby="t-scripts">
+        <h2 id="t-scripts">Scripts</h2>
+        <p className="ayuda">Un clic copia el script con los datos del cliente. Después solo pégalo en la herramienta de reportes.</p>
+        <div className="botones">
+          {SCRIPTS.map((s) => (
+            <button
+              type="button"
+              key={s.id}
+              className={`script ${copiado === s.id ? 'copiado' : ''}`}
+              onClick={() => usarScript(s)}
+            >
+              <span className="script-ico" aria-hidden="true">
+                {copiado === s.id ? <Check k="ok" firma={s.id} size={30} /> : <svg viewBox="0 0 24 24">{ICONOS[s.id]}</svg>}
+              </span>
+              <span className="script-txt">
+                <strong>{s.nombre}</strong>
+                <small>{copiado === s.id ? 'Copiado al portapapeles' : 'Clic para copiar'}</small>
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <Modal
+        abierto={modal === 'datos'}
+        onCerrar={() => setModal(null)}
+        titulo="Datos de la ONT"
+        pie={<>
+          <button type="button" className="btn" onClick={() => setModal(null)}>Cancelar</button>
+          <button type="button" className="btn btn-azul" onClick={guardar}>Guardar datos</button>
+        </>}
+      >
+        <label className="etq" htmlFor="perfiles">Perfiles de la ONT</label>
+        <textarea
+          id="perfiles"
+          className="pegar"
+          rows={6}
+          spellCheck={false}
+          placeholder="Pega aquí los perfiles que muestra la ONT"
+          value={b.texto}
+          onChange={(e) => setB({ ...b, texto: e.target.value, sn: null, modo: null, ip: null })}
+        />
+
+        <div className="lectura">
+          <div className="fila">
+            <span className="fila-k">Modo</span>
+            <div className="opciones">
+              {['Router', 'Bridge'].map((o) => (
+                <button type="button" key={o} className="op" aria-pressed={efectivo.modo === o} onClick={() => setB({ ...b, modo: o })}>
+                  {efectivo.modo === o ? <Check k="ok" firma={o} size={18} /> : null}{o}
+                </button>
+              ))}
+            </div>
+            <span className="fila-n">{b.modo ? 'Elegido a mano' : det.modo ? `Detectado por ${det.modo === 'Router' ? '3D' : '2S'}` : det.modoEv || 'Busca 3D o 2S en el perfil'}</span>
+          </div>
+
+          <div className="fila">
+            <span className="fila-k">IP</span>
+            <div className="opciones">
+              {['NAT', 'Dinámica', 'Fija'].map((o) => (
+                <button type="button" key={o} className="op" aria-pressed={efectivo.ip === o} onClick={() => setB({ ...b, ip: o })}>
+                  {efectivo.ip === o ? <Check k="ok" firma={o} size={18} /> : null}{o}
+                </button>
+              ))}
+            </div>
+            <span className="fila-n">
+              {b.ip ? 'Elegido a mano' : det.vlan ? `VLAN ${det.vlan} termina en ${det.vlan.slice(-1)}` : 'Busca la VLAN: termina en 2, 5 o 4'}
+            </span>
+          </div>
+          {det.vlans.length > 1 ? (
+            <p className="vlans">VLAN encontradas: {det.vlans.map((v) => `${v.vlan}${v.tipo ? ` (${v.tipo})` : ''}`).join(', ')}</p>
+          ) : null}
+        </div>
+
+        <div className="pequenos">
+          <div className="campo">
+            <label className="etq" htmlFor="sn">SN de la ONT</label>
+            <input id="sn" value={efectivo.sn} placeholder="HWTC1A2B3C4D" autoComplete="off" spellCheck={false}
+              onChange={(e) => setB({ ...b, sn: e.target.value })} />
+          </div>
+          <div className="campo">
+            <label className="etq" htmlFor="pot">Potencia de la ONT</label>
+            <div className={`potencia pot-${estPot}`}>
+              <input id="pot" inputMode="decimal" value={b.potencia} placeholder="-23" autoComplete="off"
+                onChange={(e) => setB({ ...b, potencia: e.target.value })} />
+              <span className="unidad">dBm</span>
+              <Check k={estPot} size={28} />
+            </div>
+            <p className={`pot-msg pot-msg-${estPot}`} aria-live="polite">
+              {estPot === 'ok' ? 'Dentro de rango' : estPot === 'bad' ? `Fuera de rango (${RANGO.min} a ${RANGO.max} dBm)` : `Rango válido: ${RANGO.min} a ${RANGO.max} dBm`}
+            </p>
+          </div>
+        </div>
+      </Modal>
+
+      <Modal abierto={modal === 'guia'} onCerrar={() => setModal(null)} titulo="Guía rápida" ancho={520}>
+        <table className="guia">
+          <tbody>
+            <tr><th>3D en el perfil</th><td>Modo Router</td></tr>
+            <tr><th>2S en el perfil</th><td>Modo Bridge</td></tr>
+            <tr><th>VLAN termina en 2</th><td>IP NAT</td></tr>
+            <tr><th>VLAN termina en 5</th><td>IP dinámica</td></tr>
+            <tr><th>VLAN termina en 4</th><td>IP fija</td></tr>
+            <tr><th>Potencia de la ONT</th><td>Válida de −27 a −7 dBm</td></tr>
+          </tbody>
+        </table>
+        <p className="ayuda">Si algo no se detecta, elígelo a mano en el modal de datos.</p>
+      </Modal>
+
+      {aviso ? (
+        <div key={aviso.id} className={`toast toast-${aviso.k}`} role="status">
+          <Check k={aviso.k} firma={String(aviso.id)} size={26} />
+          <div>
+            <strong>{aviso.titulo}</strong>
+            {aviso.texto ? <p>{aviso.texto}</p> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
