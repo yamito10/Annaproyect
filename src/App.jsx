@@ -66,6 +66,7 @@ export default function App() {
       modo: efectivo.modo,
       ip: efectivo.ip,
       vlan: det.vlan,
+      modelo: det.modelo,
       potencia: pot,
       snManual: b.sn != null,
       modoManual: b.modo != null,
@@ -107,7 +108,7 @@ export default function App() {
   };
 
   const fichas = [
-    { k: 'SN de la ONT', v: cliente.sn, est: cliente.sn ? 'ok' : 'none', mono: true },
+    { k: 'SN de la ONT', v: cliente.sn, sub: cliente.modelo, est: cliente.sn ? 'ok' : 'none', mono: true },
     { k: 'Modo', v: cliente.modo, est: cliente.modo ? 'ok' : 'none' },
     { k: 'Tipo de IP', v: cliente.ip ? `IP ${cliente.ip}` : '', sub: cliente.vlan ? `VLAN ${cliente.vlan}` : '', est: cliente.ip ? 'ok' : 'none' },
     {
@@ -196,10 +197,18 @@ export default function App() {
           className="pegar"
           rows={6}
           spellCheck={false}
-          placeholder="Pega aquí los perfiles que muestra la ONT"
+          placeholder={"Pega aquí la tabla Name / Value de la NCE\n\nService Profile:  ...\nLine Profile:  ...\nONU General VAS Profile:  ...\nSN:  ..."}
           value={b.texto}
           onChange={(e) => setB({ ...b, texto: e.target.value, sn: null, modo: null, ip: null })}
         />
+
+        {det.nce ? (
+          <div className="leido">
+            {det.modelo ? <span>Equipo <b>{det.modelo}</b></span> : null}
+            {det.puerto ? <span>F/S/P/ONU <b>{det.puerto}</b></span> : null}
+            {det.cuenta ? <span>Cuenta <b>{det.cuenta}</b></span> : null}
+          </div>
+        ) : null}
 
         <div className="lectura">
           <div className="fila">
@@ -211,7 +220,7 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <span className="fila-n">{b.modo ? 'Elegido a mano' : det.modo ? `Detectado por ${det.modo === 'Router' ? '3D' : '2S'}` : det.modoEv || 'Busca 3D o 2S en el perfil'}</span>
+            <span className="fila-n">{b.modo ? 'Elegido a mano' : det.nce ? det.modoEv : det.modo ? `Detectado por ${det.modo === 'Router' ? '3D' : '2S'}` : det.modoEv || 'Busca 3D o 2S en el perfil'}</span>
           </div>
 
           <div className="fila">
@@ -224,11 +233,11 @@ export default function App() {
               ))}
             </div>
             <span className="fila-n">
-              {b.ip ? 'Elegido a mano' : det.vlan ? `VLAN ${det.vlan} termina en ${det.vlan.slice(-1)}` : 'Busca la VLAN: termina en 2, 5 o 4'}
+              {b.ip ? 'Elegido a mano' : det.vlan ? `VLAN ${det.vlan} termina en ${det.vlan.slice(-1)}` : det.vlans.length ? 'Ninguna VLAN termina en 2, 5 o 4: elige a mano' : 'Busca la VLAN: termina en 2, 5 o 4'}
             </span>
           </div>
-          {det.vlans.length > 1 ? (
-            <p className="vlans">VLAN encontradas: {det.vlans.map((v) => `${v.vlan}${v.tipo ? ` (${v.tipo})` : ''}`).join(', ')}</p>
+          {det.vlans.length > 1 || (det.vlans.length && !det.vlan) ? (
+            <p className="vlans">Números en perfiles: {det.vlans.map((v) => `${v.vlan}${v.tipo ? ` (${v.tipo})` : ''}`).join(', ')}</p>
           ) : null}
         </div>
 

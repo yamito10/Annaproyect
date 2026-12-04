@@ -49,14 +49,92 @@ export function detectarSN(texto) {
   return m ? m[1].toUpperCase() : '';
 }
 
+// ---------- Formato de la NCE (tabla Name / Value copiada como texto) ----------
+//   Frame/Slot/Port/ONU ID:   0/2/7/4
+//   Alias:                    0200408140_EC_NOMBRE_DEL_CLIENTE
+//   Service Profile:          EC_MA5675M_400-400-400-401-N
+//   Line Profile:             EC_MA5675_I-200_EV-1
+//   ONU General VAS Profile:  EC_MA5675M_2S_2_2_V_N      <- aquí viene 3D / 2S
+//   ONU Service Level Profile: alarm-policy_0
+//   Terminal Type:            MA5675M
+//   Software Version:         V8R016C00S202
+//   SN:                       4857544383D6EA33
+
+export const CAMPOS = {
+  puerto: { etq: 'Frame/Slot/Port/ONU ID', re: 'Frame\\s*/\\s*Slot\\s*/\\s*Port\\s*/\\s*ONU\\s*ID' },
+  alias: { etq: 'Alias', re: 'Alias' },
+  servicio: { etq: 'Service Profile', re: 'Service\\s*Profile' },
+  linea: { etq: 'Line Profile', re: 'Line\\s*Profile' },
+  vas: { etq: 'ONU General VAS Profile', re: '(?:ONU\\s*)?General\\s*VAS\\s*Profile' },
+  nivel: { etq: 'ONU Service Level Profile', re: '(?:ONU\\s*)?Service\\s*Level\\s*Profile' },
+  modelo: { etq: 'Terminal Type', re: 'Terminal\\s*Type' },
+  version: { etq: 'Software Version', re: 'Software\\s*Version' },
+  sn: { etq: 'SN', re: 'SN' },
+};
+
+export function leerCampos(texto) {
+  const r = {};
+  for (const [k, { re }] of Object.entries(CAMPOS)) {
+    const m = texto.match(new RegExp(`(?:^|[\\s|])${re}\\s*:?[ \\t]*\\|?[ \\t]*([^\\s|]+)`, 'i'));
+    if (m) r[k] = m[1].replace(/:$/, '');
+  }
+  if (r.sn && !/^[A-Z0-9]{8,16}$/i.test(r.sn)) delete r.sn;
+  return r;
+}
+
+const tokens = (v) => (v || '').toUpperCase().split(/[_\-\s.]+/).filter(Boolean);
+
+// El modo se busca solo en los perfiles (primero VAS), nunca en el SN ni en el alias
+function modoDeCampos(c) {
+  for (const k of ['vas', 'servicio', 'linea']) {
+    const t = tokens(c[k]);
+    const r = t.includes('3D');
+    const b = t.includes('2S');
+    if (r && !b) return { modo: 'Router', ev: `3D en ${CAMPOS[k].etq}` };
+    if (b && !r) return { modo: 'Bridge', ev: `2S en ${CAMPOS[k].etq}` };
+  }
+  return { modo: '', ev: 'No se encontró 3D ni 2S en los perfiles' };
+}
+
+// Números de 3 o 4 cifras dentro de Service Profile y Line Profile
+function vlansDeCampos(c) {
+  const vistas = [];
+  for (const k of ['servicio', 'linea']) {
+    for (const t of tokens(c[k])) {
+      if (/^\d{3,4}$/.test(t) && +t >= 2 && +t <= 4094 && !vistas.some((v) => v.vlan === String(+t))) {
+        vistas.push({ vlan: String(+t), tipo: TIPO_POR_DIGITO[t.slice(-1)] || '', campo: CAMPOS[k].etq });
+      }
+    }
+  }
+  return vistas;
+}
+
 export function analizarPerfiles(texto = '') {
-  const { modo, ev } = detectarModo(texto);
-  const vlans = detectarVlans(texto);
+  const c = leerCampos(texto);
+  const nce = ['servicio', 'linea', 'vas', 'modelo', 'puerto', 'alias'].filter((k) => c[k]).length >= 2;
+
+  let modo, vlans;
+  if (nce) {
+    modo = modoDeCampos(c);
+    const etiquetadas = detectarVlans(texto.split('\n').filter((l) => /v[lo]an|vid/i.test(l)).join('\n'));
+    vlans = etiquetadas.length ? etiquetadas : vlansDeCampos(c);
+  } else {
+    // Texto libre: se ignoran las líneas de SN y alias para no confundir el 3D de una serie
+    const libre = texto.split('\n').filter((l) => !/\b(sn|serial|serie|alias)\b/i.test(l)).join('\n');
+    modo = detectarModo(libre);
+    vlans = detectarVlans(libre);
+  }
   const principal = vlans.find((v) => v.tipo);
+  const cuenta = (c.alias || '').match(/^(\d{6,})/);
   return {
-    sn: detectarSN(texto),
-    modo,
-    modoEv: ev,
+    nce,
+    campos: c,
+    sn: c.sn ? c.sn.toUpperCase() : detectarSN(texto),
+    modelo: c.modelo || '',
+    puerto: c.puerto || '',
+    cuenta: cuenta ? cuenta[1] : '',
+    modo: modo.modo,
+    modoEv: modo.ev,
     vlans,
     vlan: principal ? principal.vlan : '',
     ip: principal ? principal.tipo : '',

@@ -78,3 +78,56 @@ describe('scripts', () => {
     expect(faltantes(SCRIPTS[3].texto, {})).toEqual([]);
   });
 });
+
+// Texto real copiado de la NCE (tabla Name / Value)
+const NCE = `Name\tValue
+Frame/Slot/Port/ONU ID:\t0/2/7/4
+Alias:\t0200408140_EC_HYDRA_TECHNOLOGIES_DE_MEXICO
+Service Profile:\tEC_MA5675M_400-400-400-401-N
+Line Profile:\tEC_MA5675_I-200_EV-1
+ONU General VAS Profile:\tEC_MA5675M_2S_2_2_V_N
+ONU Service Level Profile:\talarm-policy_0
+Terminal Type:\tMA5675M
+Software Version:\tV8R016C00S202
+SN:\t4857544383D6EA33`;
+
+describe('formato NCE', () => {
+  const formatos = {
+    tabuladores: NCE,
+    espacios: NCE.replace(/\t/g, '    '),
+    'una sola línea': NCE.replace(/\n/g, ' '),
+    'sin dos puntos': NCE.replace(/:\t/g, '\t'),
+  };
+  for (const [nombre, texto] of Object.entries(formatos)) {
+    it(`lee el ejemplo pegado con ${nombre}`, () => {
+      const d = analizarPerfiles(texto);
+      expect(d.nce).toBe(true);
+      expect(d.modo).toBe('Bridge');
+      expect(d.modoEv).toBe('2S en ONU General VAS Profile');
+      expect(d.sn).toBe('4857544383D6EA33');
+      expect(d.modelo).toBe('MA5675M');
+      expect(d.puerto).toBe('0/2/7/4');
+      expect(d.cuenta).toBe('0200408140');
+      expect(d.campos.servicio).toBe('EC_MA5675M_400-400-400-401-N');
+      expect(d.campos.nivel).toBe('alarm-policy_0');
+    });
+  }
+  it('en el ejemplo no hay VLAN terminada en 2, 5 o 4', () => {
+    const d = analizarPerfiles(NCE);
+    expect(d.ip).toBe('');
+    expect(d.vlans.map((v) => v.vlan)).toEqual(['400', '401', '200']);
+  });
+  it('3D en el VAS Profile es Router', () => {
+    const d = analizarPerfiles(NCE.replace('_2S_', '_3D_'));
+    expect(d.modo).toBe('Router');
+  });
+  it('un 3D dentro del SN o del alias no cuenta', () => {
+    const t = NCE.replace('4857544383D6EA33', '48575443AB12C_3D').replace('HYDRA', 'IMPRESION_3D').replace('_2S_', '_X_');
+    expect(analizarPerfiles(t).modo).toBe('');
+  });
+  it('VLAN dentro del Service Profile', () => {
+    const d = analizarPerfiles(NCE.replace('400-400-400-401', '1005'));
+    expect(d.vlan).toBe('1005');
+    expect(d.ip).toBe('Dinámica');
+  });
+});

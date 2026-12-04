@@ -14,6 +14,12 @@ se escribe la potencia, y con un clic se copia el script del reporte ya rellenad
 | VLAN termina en 4      | IP fija      |
 | Potencia −27 a −7 dBm  | Dentro de rango (palomita verde) |
 
+Formato esperado: la tabla **Name / Value de la NCE** copiada como texto
+(Service Profile, Line Profile, ONU General VAS Profile, Terminal Type, SN...).
+El 3D / 2S se busca solo en los perfiles (primero en *ONU General VAS Profile*),
+nunca en el SN ni en el alias, y la VLAN en los números de *Service Profile* y *Line Profile*.
+También se leen el equipo, el F/S/P/ONU y la cuenta (inicio del alias).
+
 Si algo no se detecta, se elige a mano en el mismo modal.
 
 ## Uso
