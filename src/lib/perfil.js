@@ -128,18 +128,129 @@ export function leerCampos(texto) {
 const tokens = (v) => (v || '').toUpperCase().split(/[_\-\s.]+/).filter(Boolean);
 
 // El modo se busca solo en los perfiles (primero VAS), nunca en el SN ni en el alias
-function modoDeCampos(c) {
-  for (const k of ['vas', 'servicio', 'linea']) {
+function modoDeCampos(c, etiquetas = CAMPOS, donde = ['vas', 'servicio', 'linea']) {
+  for (const k of donde) {
     const t = tokens(c[k]);
     const r = t.includes('3D');
     const b = t.includes('2S');
-    if (r && !b) return { modo: 'Router', ev: `3D en ${CAMPOS[k].etq}` };
-    if (b && !r) return { modo: 'Bridge', ev: `2S en ${CAMPOS[k].etq}` };
+    if (r && !b) return { modo: 'Router', ev: `3D en ${etiquetas[k].etq}` };
+    if (b && !r) return { modo: 'Bridge', ev: `2S en ${etiquetas[k].etq}` };
   }
   return { modo: '', ev: 'No se encontró 3D ni 2S en los perfiles' };
 }
 
+// ---------- Formato de la ficha del sistema (el que se pega normalmente) ----------
+//   N° SERIE 485754435CCCD4A5
+//   OLT FRACCIONAMIENTO_EJEMPLO_2_VSA
+//   FRAME/SLOT/PUERTO/ONT ID 3/1/11/16
+//   IP OLT 10.0.0.4            IP ONT 10.0.0.135
+//   NOMBRE CLIENTE EJEMPLO     CUENTA 0100000001
+//   MODELO HG8145V5
+//   LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M
+//   SERVICE PROFILE EC_8145_420-420-420-420-401
+//   VAS PROFILE EC_8145_3D_3_3_3_V_A_M            <- aquí viene 3D / 2S
+//   VER SOFTWARE V5R022C00S298
+//   IP WAN 1 10.0.0.135
+//
+//   Service VLAN User VLAN Perfil Bajada Perfil Subida GEMPORTID ...
+//   182 420 HSI_AAA HSI_AAA 0  No disponible      <- no cuenta
+//   184 400 HSI_AAA HSI_AAA 0  No disponible      <- esta: User VLAN 400 -> Service VLAN 184 -> termina en 4 = IP fija
+//   3281 401 1MB_VOIP 1MB_VOIP 1  No disponible   <- voz, no cuenta
+
+export const CAMPOS_FICHA = {
+  sn: { etq: 'N° SERIE', re: '(?:N\\s*[°ºo.]{0,2}|N[uú]mero)\\s*(?:de\\s*)?SERIE' },
+  puerto: { etq: 'FRAME/SLOT/PUERTO/ONT ID', re: 'FRAME\\s*/\\s*SLOT\\s*/\\s*PUERTO\\s*/\\s*ONT\\s*ID' },
+  ipOlt: { etq: 'IP OLT', re: 'IP\\s*OLT' },
+  ipOnt: { etq: 'IP ONT', re: 'IP\\s*ONT' },
+  ipWan: { etq: 'IP WAN', re: 'IP\\s*WAN(?:\\s*\\d+)?' },
+  olt: { etq: 'OLT', re: 'OLT' },
+  nombre: { etq: 'NOMBRE', re: 'NOMBRE' },
+  cuenta: { etq: 'CUENTA', re: 'CUENTA' },
+  modelo: { etq: 'MODELO', re: 'MODELO' },
+  linea: { etq: 'LINE PROFILE', re: 'LINE\\s*PROFILE' },
+  servicio: { etq: 'SERVICE PROFILE', re: 'SERVICE\\s*PROFILE' },
+  vas: { etq: 'VAS PROFILE', re: 'VAS\\s*PROFILE' },
+  version: { etq: 'VER SOFTWARE', re: 'VER(?:SI[OÓ]N)?\\s*(?:DE\\s*)?SOFTWARE' },
+};
+
+export function leerFicha(texto) {
+  const r = {};
+  for (const linea of texto.split('\n')) {
+    for (const [k, { re }] of Object.entries(CAMPOS_FICHA)) {
+      if (r[k]) continue;
+      const m = linea.match(new RegExp(`^\\s*${re}\\s*[:\\t ]\\s*(\\S.*?)\\s*$`, 'i'));
+      if (m) { r[k] = m[1]; break; }
+    }
+  }
+  if (r.sn) {
+    const sn = r.sn.match(/^[A-Z0-9]{8,16}\b/i);
+    if (sn) r.sn = sn[0].toUpperCase(); else delete r.sn;
+  }
+  if (r.cuenta) r.cuenta = (r.cuenta.match(/\d{6,}/) || [''])[0];
+  return r;
+}
+
+// Tabla "Service VLAN / User VLAN / Perfil Bajada / Perfil Subida ..."
+export function leerTablaVlans(texto) {
+  const lineas = texto.split('\n');
+  const conEncabezado = lineas.some((l) => /service\s*vlan/i.test(l) && /user\s*vlan/i.test(l));
+  const filas = [];
+  for (const l of lineas) {
+    const m = l.match(/^\s*(\d{1,4})[\s|]+(\d{1,4})[\s|]+(\S+)(?:[\s|]+(\S+))?/);
+    if (!m) continue;
+    if (!conEncabezado && !/HSI|VOIP|IPTV|MB_|INTERNET|VOZ/i.test(l)) continue;
+    const vlan = String(+m[1]);
+    if (+vlan < 1 || +vlan > 4094 || filas.some((f) => f.vlan === vlan)) continue;
+    filas.push({
+      vlan,
+      userVlan: String(+m[2]),
+      perfil: m[3],
+      tipo: TIPO_POR_DIGITO[vlan.slice(-1)] || '',
+      servicio: servicioDe(`${m[3]} ${m[4] || ''}`),
+    });
+  }
+  return filas;
+}
+
+// La fila que manda es la de User VLAN 400 (internet): se toma su Service VLAN.
+// Las demás filas (voz, gestión, otras) no cuentan.
+export const USER_VLAN_INTERNET = '400';
+
+export function vlanPrincipalFicha(filas) {
+  return filas.find((f) => f.userVlan === USER_VLAN_INTERNET) || null;
+}
+
 export function analizarPerfiles(texto = '') {
+  const f = leerFicha(texto);
+  // Etiquetas que solo tiene la ficha (las tablas de la NCE no las usan)
+  if (['sn', 'puerto', 'cuenta', 'modelo', 'nombre', 'vas'].filter((k) => f[k]).length >= 2) {
+    const modo = modoDeCampos(f, CAMPOS_FICHA, ['vas']);
+    const vlans = leerTablaVlans(texto);
+    const principal = vlanPrincipalFicha(vlans);
+    return {
+      nce: true,
+      formato: 'ficha',
+      campos: f,
+      sn: f.sn || detectarSN(texto),
+      modelo: f.modelo || '',
+      puerto: f.puerto || '',
+      olt: f.olt || '',
+      nombre: f.nombre || '',
+      estado: '',
+      rx: leerRxDeTexto(texto),
+      cuenta: f.cuenta || '',
+      modo: modo.modo,
+      modoEv: modo.ev === 'No se encontró 3D ni 2S en los perfiles' ? 'No se encontró 3D ni 2S en VAS PROFILE' : modo.ev,
+      vlans,
+      vlan: principal ? principal.vlan : '',
+      ip: principal ? principal.tipo : '',
+    };
+  }
+  return analizarNCE(texto);
+}
+
+// Formato anterior (tablas de la NCE): se conserva como respaldo
+function analizarNCE(texto) {
   const c = leerCampos(texto);
   const nce = ['servicio', 'linea', 'vas', 'modelo', 'puerto', 'alias'].filter((k) => c[k]).length >= 2;
 
@@ -157,6 +268,7 @@ export function analizarPerfiles(texto = '') {
   const cuenta = (c.alias || '').match(/^(\d{6,})/);
   return {
     nce,
+    formato: nce ? 'nce' : '',
     campos: c,
     sn: c.sn ? c.sn.toUpperCase() : detectarSN(texto),
     modelo: c.modelo || '',

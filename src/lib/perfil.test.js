@@ -233,3 +233,84 @@ describe('scripts editables', () => {
     expect(guardarScripts(falla, SCRIPTS)).toBe(false);
   });
 });
+
+// Formato de la ficha del sistema (datos ficticios)
+const FICHA = `N° SERIE 485754435CCCD4A5
+OLT FRACCIONAMIENTO_EJEMPLO_2_VSA
+FRAME/SLOT/PUERTO/ONT ID 3/1/11/16
+IP OLT 10.0.0.4
+IP ONT 10.0.0.135
+ 
+NOMBRE CLIENTE DE PRUEBA
+CUENTA 0100000002
+MODELO HG8145V5
+LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M
+SERVICE PROFILE EC_8145_420-420-420-420-401
+ 
+VAS PROFILE EC_8145_3D_3_3_3_V_A_M
+VER SOFTWARE V5R022C00S298
+IP WAN 1 10.0.0.135
+
+Service VLAN User VLAN Perfil Bajada Perfil Subida GEMPORTID Acción Quitar/Agregar Megas
+182 420 HSI_AAA HSI_AAA 0  No disponible
+184 400 HSI_AAA HSI_AAA 0  No disponible
+3281 401 1MB_VOIP 1MB_VOIP 1  No disponible`;
+
+describe('formato ficha del sistema', () => {
+  const variantes = {
+    'tal cual': FICHA,
+    'con tabuladores': FICHA.replace(/ (?=\S)/g, '\t'),
+    'con dos puntos': FICHA.replace(/^(N° SERIE|OLT|CUENTA|MODELO|VAS PROFILE|SERVICE PROFILE) /gm, '$1: '),
+    'con saltos de Windows': FICHA.replace(/\n/g, '\r\n'),
+    'sin encabezado de la tabla': FICHA.replace(/^Service VLAN.*\n/m, ''),
+  };
+  for (const [nombre, texto] of Object.entries(variantes)) {
+    it(`lee todo ${nombre}`, () => {
+      const d = analizarPerfiles(texto);
+      expect(d.formato).toBe('ficha');
+      expect(d.modo).toBe('Router');
+      expect(d.modoEv).toBe('3D en VAS PROFILE');
+      expect(d.vlan).toBe('184');
+      expect(d.ip).toBe('Fija');
+      expect(d.sn).toBe('485754435CCCD4A5');
+      expect(d.modelo).toBe('HG8145V5');
+      expect(d.puerto).toBe('3/1/11/16');
+      expect(d.cuenta).toBe('0100000002');
+    });
+  }
+  it('lee todas las filas de la tabla', () => {
+    const d = analizarPerfiles(FICHA);
+    expect(d.vlans.map((v) => `${v.vlan}/${v.userVlan}/${v.servicio}`)).toEqual(['182/420/Internet', '184/400/Internet', '3281/401/Voz']);
+  });
+  it('2S en VAS PROFILE es Bridge', () => {
+    expect(analizarPerfiles(FICHA.replace('_3D_', '_2S_')).modo).toBe('Bridge');
+  });
+  it('el 3D o 2S de otros campos no cuenta (nombre, serie, line profile)', () => {
+    const t = FICHA.replace('_3D_', '_X_').replace('CLIENTE DE PRUEBA', 'IMPRESIONES 3D').replace('LINE PROFILE EC_IU', 'LINE PROFILE EC_2S_IU');
+    expect(analizarPerfiles(t).modo).toBe('');
+  });
+  it('manda la fila de User VLAN 400 aunque no sea la primera ni la única HSI', () => {
+    const d = analizarPerfiles(FICHA);
+    expect(d.vlan).toBe('184');
+    expect(d.ip).toBe('Fija');
+  });
+  it('Service VLAN de la User VLAN 400 terminada en 2 o 5', () => {
+    expect(analizarPerfiles(FICHA.replace('184 400', '1002 400')).ip).toBe('NAT');
+    expect(analizarPerfiles(FICHA.replace('184 400', '185 400')).ip).toBe('Dinámica');
+  });
+  it('ignora voz, gestión y otras VLAN aunque terminen en 2, 4 o 5', () => {
+    const t = FICHA.replace('184 400', '190 400').replace('3281 401', '3285 401') + '\n4002 4000 MGMT MGMT 2  No disponible';
+    const d = analizarPerfiles(t);
+    expect(d.vlan).toBe('190');
+    expect(d.ip).toBe('');
+  });
+  it('sin User VLAN 400 no adivina', () => {
+    const d = analizarPerfiles(FICHA.replace('184 400', '184 410'));
+    expect(d.vlan).toBe('');
+    expect(d.ip).toBe('');
+  });
+  it('variantes de la etiqueta de serie', () => {
+    expect(analizarPerfiles(FICHA.replace('N° SERIE', 'No. SERIE')).sn).toBe('485754435CCCD4A5');
+    expect(analizarPerfiles(FICHA.replace('N° SERIE', 'Número de serie')).sn).toBe('485754435CCCD4A5');
+  });
+});

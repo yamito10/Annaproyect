@@ -224,7 +224,7 @@ export default function App() {
           className="pegar"
           rows={6}
           spellCheck={false}
-          placeholder={"Pega aquí la tabla Name / Value de la NCE\n\nService Profile:  ...\nLine Profile:  ...\nONU General VAS Profile:  ...\nSN:  ..."}
+          placeholder={"Pega aquí la ficha completa del cliente\n\nN° SERIE ...\nMODELO ...\nSERVICE PROFILE ...\nVAS PROFILE ...\n\nService VLAN User VLAN Perfil Bajada ..."}
           value={b.texto}
           onChange={(e) => {
             const texto = e.target.value;
@@ -235,8 +235,9 @@ export default function App() {
         {det.nce ? (
           <div className="leido">
             {det.modelo ? <span>Equipo <b>{det.modelo}</b></span> : null}
-            {det.puerto ? <span>F/S/P/ONU <b>{det.puerto}</b></span> : null}
+            {det.puerto ? <span>{det.formato === 'ficha' ? 'F/S/P/ONT' : 'F/S/P/ONU'} <b>{det.puerto}</b></span> : null}
             {det.cuenta ? <span>Cuenta <b>{det.cuenta}</b></span> : null}
+            {det.olt ? <span>OLT <b>{det.olt}</b></span> : null}
             {det.estado ? <span className={/online/i.test(det.estado) ? 'on' : /offline/i.test(det.estado) ? 'off' : ''}>Estado <b>{det.estado}</b></span> : null}
           </div>
         ) : null}
@@ -264,11 +265,16 @@ export default function App() {
               ))}
             </div>
             <span className="fila-n">
-              {b.ip ? 'Elegido a mano' : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega también Service Port Info para leer la VLAN ID'}
+              {b.ip ? 'Elegido a mano'
+                : det.formato === 'ficha'
+                  ? (det.vlan && det.ip ? `Service VLAN ${det.vlan} (User VLAN 400) termina en ${det.vlan.slice(-1)}`
+                    : det.vlan ? `Service VLAN ${det.vlan} (User VLAN 400) no termina en 2, 5 o 4: elige a mano`
+                      : det.vlans.length ? 'No se encontró la User VLAN 400: elige a mano' : 'Pega también la tabla Service VLAN / User VLAN')
+                  : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega también Service Port Info para leer la VLAN ID'}
             </span>
           </div>
-          {det.vlans.length > 1 || (det.vlans.length && !det.vlan) ? (
-            <p className="vlans">VLAN ID: {det.vlans.map((v) => `${v.vlan}${v.servicio ? ` ${v.servicio}` : ''}${v.vlan === det.vlan ? ' ✓' : ''}`).join(' · ')}</p>
+          {det.vlans.length > 1 || (det.vlans.length && !det.ip) ? (
+            <p className="vlans">{det.formato === 'ficha' ? 'Service VLAN' : 'VLAN ID'}: {det.vlans.map((v) => `${v.vlan}${v.userVlan ? ` (User ${v.userVlan})` : ''}${v.servicio ? ` ${v.servicio}` : ''}${v.vlan === det.vlan ? ' ✓' : ''}`).join(' · ')}</p>
           ) : null}
         </div>
 
@@ -311,14 +317,14 @@ export default function App() {
           <tbody>
             <tr><th>3D en el perfil</th><td>Modo Router</td></tr>
             <tr><th>2S en el perfil</th><td>Modo Bridge</td></tr>
-            <tr><th>VLAN ID termina en 2</th><td>IP NAT</td></tr>
-            <tr><th>VLAN ID termina en 5</th><td>IP dinámica</td></tr>
-            <tr><th>VLAN ID termina en 4</th><td>IP fija</td></tr>
+            <tr><th>VLAN termina en 2</th><td>IP NAT</td></tr>
+            <tr><th>VLAN termina en 5</th><td>IP dinámica</td></tr>
+            <tr><th>VLAN termina en 4</th><td>IP fija</td></tr>
             <tr><th>Potencia de la ONT</th><td>Válida de −27 a −7 dBm</td></tr>
             <tr><th>Rx Optical Power</th><td>Se lee de ONU Optical Module Info</td></tr>
           </tbody>
         </table>
-        <p className="ayuda">El 3D / 2S se lee en ONU General VAS Profile (ONU Details). La VLAN ID se lee en Service Port Info, en la fila HSI (internet); la de VOIP no cuenta. Si algo no se detecta, elígelo a mano en el modal de datos.</p>
+        <p className="ayuda">El 3D / 2S se lee en VAS PROFILE. La VLAN es la Service VLAN de la fila con User VLAN 400 (ej. 184 400 → 184 termina en 4 = IP fija); las demás filas (voz, gestión, otras) no cuentan. Si algo no se detecta, elígelo a mano en el modal de datos.</p>
       </Modal>
 
       {aviso ? (

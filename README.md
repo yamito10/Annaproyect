@@ -9,17 +9,21 @@ se escribe la potencia, y con un clic se copia el script del reporte ya rellenad
 |------------------------|--------------|
 | 3D                     | Modo Router  |
 | 2S                     | Modo Bridge  |
-| VLAN ID termina en 2   | IP NAT       |
-| VLAN ID termina en 5   | IP dinámica  |
-| VLAN ID termina en 4   | IP fija      |
+| VLAN termina en 2      | IP NAT       |
+| VLAN termina en 5      | IP dinámica  |
+| VLAN termina en 4      | IP fija      |
 | Potencia −27 a −7 dBm  | Dentro de rango (palomita verde) |
 
-Formato esperado: la tabla **Name / Value de la NCE** copiada como texto
-(Service Profile, Line Profile, ONU General VAS Profile, Terminal Type, SN...).
-El 3D / 2S se busca solo en los perfiles (primero en *ONU General VAS Profile*),
-nunca en el SN ni en el alias, y la VLAN en la columna **VLAN ID** de *Service Port Info* (fila HSI / internet;
-se ignoran VOIP, *User VLAN* e *Inner VLAN ID*).
-También se leen el equipo, el F/S/P/ONU y la cuenta (inicio del alias).
+Formato esperado: la **ficha del cliente** pegada como texto (N° SERIE, MODELO,
+FRAME/SLOT/PUERTO/ONT ID, CUENTA, SERVICE PROFILE, VAS PROFILE...) más la tabla
+*Service VLAN / User VLAN / Perfil Bajada...*.
+
+- El 3D / 2S se busca solo en **VAS PROFILE**.
+- La VLAN es la **Service VLAN de la fila con User VLAN 400**
+  (ej. `184 400 HSI_AAA ...` → 184 termina en 4 → IP fija). Las demás filas no cuentan.
+- Si no hay fila con User VLAN 400, el tipo de IP se elige a mano.
+
+Como respaldo también se lee el formato de tablas de la NCE (ONU Details / Service Port Info).
 
 La **potencia Rx** se lee sola si se pega también *ONU Optical Module Info*
 (`Rx Optical Power(dBm)`; se ignoran *OLT Rx ONT Optical Power* y los umbrales).
