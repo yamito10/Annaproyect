@@ -234,6 +234,28 @@ describe('scripts editables', () => {
   });
 });
 
+describe('script de intermitencia', () => {
+  const VIEJO = 'Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia {rango} {potencia}, modo {modo} vlan de IP {ip}. No se tiene notificación de FM durante llamada.';
+  const inter = () => SCRIPTS.find((s) => s.id === 'inter');
+  it('texto nuevo sin datos', () => {
+    expect(armarScript(inter().texto, {})).toBe('Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia, modo vlan de IP. No se tiene notificación de FM durante llamada. No se detectan caídas del medio recientemente. De su apoyo con revisión.');
+  });
+  it('texto nuevo con datos', () => {
+    expect(armarScript(inter().texto, { potencia: -23, modo: 'Router', ip: 'NAT' })).toBe('Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia en rango -23 dBm, modo Router vlan de IP NAT. No se tiene notificación de FM durante llamada. No se detectan caídas del medio recientemente. De su apoyo con revisión.');
+  });
+  const conGuardado = (lista) => { const m = new Map([['asistente-ont.scripts.v1', JSON.stringify(lista)]]); return { getItem: (k) => m.get(k) ?? null }; };
+  it('quien guardó scripts sin editar intermitencia recibe el texto nuevo', () => {
+    const guardada = [...SCRIPTS.map((s) => (s.id === 'inter' ? { ...s, texto: VIEJO } : s)), { id: 'c1', nombre: 'Mío', texto: 'x' }];
+    const l = cargarScripts(conGuardado(guardada));
+    expect(l.find((s) => s.id === 'inter').texto).toBe(inter().texto);
+    expect(l.find((s) => s.id === 'c1').texto).toBe('x');
+  });
+  it('quien editó intermitencia conserva su versión', () => {
+    const guardada = SCRIPTS.map((s) => (s.id === 'inter' ? { ...s, texto: 'Mi versión' } : s));
+    expect(cargarScripts(conGuardado(guardada)).find((s) => s.id === 'inter').texto).toBe('Mi versión');
+  });
+});
+
 // Formato de la ficha del sistema (datos ficticios)
 const FICHA = `N° SERIE 485754435CCCD4A5
 OLT FRACCIONAMIENTO_EJEMPLO_2_VSA

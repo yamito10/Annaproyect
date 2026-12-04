@@ -21,7 +21,7 @@ export const SCRIPTS = [
   {
     id: 'inter',
     nombre: 'Intermitencia',
-    texto: 'Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia {rango} {potencia}, modo {modo} vlan de IP {ip}. No se tiene notificación de FM durante llamada.',
+    texto: 'Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia {rango} {potencia}, modo {modo} vlan de IP {ip}. No se tiene notificación de FM durante llamada. No se detectan caídas del medio recientemente. De su apoyo con revisión.',
   },
   {
     id: 'masiva',
@@ -85,10 +85,23 @@ export const CAMPOS_SCRIPT = [
 
 const valido = (s) => s && typeof s.id === 'string' && typeof s.nombre === 'string' && typeof s.texto === 'string';
 
+// Textos originales de versiones anteriores. Si alguien guardó sus scripts sin tocar
+// uno de estos, se le actualiza al texto nuevo; si lo editó, se respeta su versión.
+const ANTERIORES = {
+  inter: ['Cliente reporta presentar intermitencia en servicio de datos, indica se presenta como desconexiones constantes en el servicio. Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia {rango} {potencia}, modo {modo} vlan de IP {ip}. No se tiene notificación de FM durante llamada.'],
+};
+
+function actualizarOriginales(lista) {
+  return lista.map((s) => {
+    const nuevo = SCRIPTS.find((o) => o.id === s.id);
+    return nuevo && ANTERIORES[s.id]?.includes(s.texto) ? { ...s, texto: nuevo.texto } : s;
+  });
+}
+
 export function cargarScripts(storage) {
   try {
     const lista = JSON.parse(storage?.getItem(CLAVE_SCRIPTS) || 'null');
-    if (Array.isArray(lista) && lista.length && lista.every(valido)) return lista;
+    if (Array.isArray(lista) && lista.length && lista.every(valido)) return actualizarOriginales(lista);
   } catch {
     // almacenamiento no disponible o dañado: se usan los originales
   }
