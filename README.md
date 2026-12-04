@@ -21,7 +21,15 @@ nunca en el SN ni en el alias, y la VLAN en la columna **VLAN ID** de *Service P
 se ignoran VOIP, *User VLAN* e *Inner VLAN ID*).
 También se leen el equipo, el F/S/P/ONU y la cuenta (inicio del alias).
 
+La **potencia Rx** se lee sola si se pega también *ONU Optical Module Info*
+(`Rx Optical Power(dBm)`; se ignoran *OLT Rx ONT Optical Power* y los umbrales).
+También se puede escribir a mano. Si no hay potencia, el script no dice "en rango".
+
 Si algo no se detecta, se elige a mano en el mismo modal.
+
+Los **scripts se editan desde la página** (botón *Editar scripts*): cambiar nombre y texto,
+agregar, eliminar, ordenar y restaurar los originales. Los cambios se guardan en el
+navegador de quien los edita (localStorage).
 
 ## Uso
 
@@ -34,5 +42,5 @@ npm test        # pruebas de las reglas y los scripts
 
 ## Dónde cambiar cosas
 
-- `src/lib/scripts.js`: textos de los scripts. Campos: `{potencia}`, `{rango}`, `{modo}`, `{ip}`, `{sn}`. Los scripts se copian aunque falten datos.
+- `src/lib/scripts.js`: textos originales de los scripts. Campos: `{potencia}`, `{rango}`, `{modo}`, `{ip}`, `{sn}`. Los scripts se copian aunque falten datos.
 - `src/lib/perfil.js`: reglas de detección y rango de potencia.

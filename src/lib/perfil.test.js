@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { analizarPerfiles, detectarModo, leerPotencia, estadoPotencia } from './perfil.js';
-import { SCRIPTS, armarScript, faltantes } from './scripts.js';
+import { analizarPerfiles, detectarModo, leerPotencia, estadoPotencia, leerRxDeTexto } from './perfil.js';
+import { SCRIPTS, armarScript, faltantes, cargarScripts, guardarScripts } from './scripts.js';
 
 describe('modo', () => {
   it('3D es Router y 2S es Bridge', () => {
@@ -66,7 +66,7 @@ describe('scripts', () => {
   });
   it('se copia aunque no haya datos, sin espacios dobles', () => {
     const t = armarScript(SCRIPTS[0].texto, {});
-    expect(t).toBe('Cliente reporta no tener navegación, Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia en rango, modo vlan de IP. No se tiene notificación de FM durante llamada.');
+    expect(t).toBe('Cliente reporta no tener navegación, Se realiza Monitoreo en LANWAN / NCE se detecta ONT online, potencia, modo vlan de IP. No se tiene notificación de FM durante llamada.');
     expect(faltantes(SCRIPTS[0].texto, {})).toEqual(['potencia', 'modo', 'tipo de IP']);
   });
   it('corte FO en sitio lleva el SN', () => {
@@ -166,5 +166,70 @@ describe('VLAN ID de Service Port Info', () => {
   it('si la VLAN de internet no termina en 2, 4 o 5, no adivina con la de voz', () => {
     const d = analizarPerfiles(SPI.replace('\t121\t', '\t122\t').replace('\t124\t', '\t120\t'));
     expect(d.ip).toBe('');
+  });
+});
+
+describe('potencia desde ONU Optical Module Info', () => {
+  const OPT = `Name\tValue
+Module Type:\tBOSA
+Rx Optical Power(dBm):\t-21.35
+Rx Power Current Warning Threshold(dBm):\t[-27.000,-8.000]
+Tx Optical Power(dBm):\t2.31
+OLT Rx ONT Optical Power(dBm):\t-23.10`;
+  it('lee la Rx de la ONT, no la de la OLT ni el umbral', () => {
+    expect(leerRxDeTexto(OPT)).toBe(-21.35);
+    expect(analizarPerfiles(NCE + '\n' + SPI + '\n' + OPT).rx).toBe(-21.35);
+  });
+  it('si la OLT Rx viene primero, igual toma la de la ONT', () => {
+    expect(leerRxDeTexto('OLT Rx ONT Optical Power(dBm): -23.10\nRx Optical Power(dBm): -19.8')).toBe(-19.8);
+  });
+  it('variantes de escritura', () => {
+    expect(leerRxDeTexto('Rx Optical Power (dBm)  -18,4')).toBe(-18.4);
+    expect(leerRxDeTexto('Receive optical power(dBm): -24.01')).toBe(-24.01);
+    expect(leerRxDeTexto('Potencia Rx: -22')).toBe(-22);
+  });
+  it('sin lectura (ONT offline muestra --)', () => {
+    expect(leerRxDeTexto('Rx Optical Power(dBm):\t--')).toBe(null);
+    expect(leerRxDeTexto(NCE + '\n' + SPI)).toBe(null);
+  });
+});
+
+describe('potencia sin capturar', () => {
+  it('no dice "en rango" si no hay potencia', () => {
+    const t = armarScript(SCRIPTS[0].texto, { modo: 'Bridge', ip: 'Fija' });
+    expect(t).toMatch(/se detecta ONT online, potencia, modo Bridge vlan de IP fija\./);
+    expect(t).not.toMatch(/en rango/);
+    expect(faltantes(SCRIPTS[0].texto, { modo: 'Bridge', ip: 'Fija' })).toEqual(['potencia']);
+  });
+});
+
+describe('scripts editables', () => {
+  const memoria = () => {
+    const m = new Map();
+    return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v), removeItem: (k) => m.delete(k), m };
+  };
+  it('sin nada guardado usa los originales', () => {
+    expect(cargarScripts(memoria())).toBe(SCRIPTS);
+    expect(cargarScripts(undefined)).toBe(SCRIPTS);
+  });
+  it('guarda y vuelve a cargar cambios', () => {
+    const st = memoria();
+    const nueva = [...SCRIPTS, { id: 'c1', nombre: 'Prueba', texto: 'Hola {sn}' }];
+    expect(guardarScripts(st, nueva)).toBe(true);
+    expect(cargarScripts(st)).toEqual(nueva);
+  });
+  it('si se dejan como los originales, borra lo guardado', () => {
+    const st = memoria();
+    guardarScripts(st, [{ id: 'x', nombre: 'X', texto: 'Y' }]);
+    guardarScripts(st, SCRIPTS.map((s) => ({ ...s })));
+    expect(st.m.size).toBe(0);
+  });
+  it('datos dañados no rompen la página', () => {
+    const st = memoria();
+    st.setItem('asistente-ont.scripts.v1', '{roto');
+    expect(cargarScripts(st)).toBe(SCRIPTS);
+    const falla = { getItem: () => { throw new Error('bloqueado'); }, setItem: () => { throw new Error('x'); }, removeItem: () => { throw new Error('x'); } };
+    expect(cargarScripts(falla)).toBe(SCRIPTS);
+    expect(guardarScripts(falla, SCRIPTS)).toBe(false);
   });
 });

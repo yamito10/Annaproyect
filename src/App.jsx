@@ -1,11 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import Modal from './components/Modal.jsx';
 import Check from './components/Check.jsx';
-import { analizarPerfiles, leerPotencia, estadoPotencia, RANGO } from './lib/perfil.js';
-import { SCRIPTS, armarScript, faltantes } from './lib/scripts.js';
+import EditorScripts from './components/EditorScripts.jsx';
+import { analizarPerfiles, leerPotencia, estadoPotencia, leerRxDeTexto, RANGO } from './lib/perfil.js';
+import { armarScript, faltantes, cargarScripts, guardarScripts } from './lib/scripts.js';
 
 const VACIO = { sn: '', modo: '', ip: '', vlan: '', potencia: null };
-const BORRADOR = { texto: '', potencia: '', sn: null, modo: null, ip: null };
+// potencia: null = automática (leída del texto pegado); texto = escrita a mano
+const BORRADOR = { texto: '', potencia: null, sn: null, modo: null, ip: null };
+
+const almacen = (() => {
+  try { return window.localStorage; } catch { return undefined; }
+})();
 
 const ICONOS = {
   sin: <><circle cx="12" cy="12" r="8" /><path d="M4 12h16M12 4c2.6 2.6 2.6 13.4 0 16M12 4c-2.6 2.6-2.6 13.4 0 16" /><path d="M5 5l14 14" /></>,
@@ -13,6 +19,7 @@ const ICONOS = {
   inter: <path d="M2.5 12h4l2-5 3 10 3-8 2 3h5" />,
   fo_no: <><path d="M4 11.5L12 5l8 6.5V20H4z" strokeDasharray="2.6 2.4" /><path d="M3 21L21 3" /></>,
   fo_si: <><path d="M4 11.5L12 5l8 6.5V20H4z" /><circle className="led" cx="12" cy="14.5" r="2.2" /></>,
+  otro: <><path d="M6 3.5h8l4 4v13H6z" /><path d="M14 3.5v4h4M9 12h6M9 15.5h6" /></>,
   masiva: <><circle cx="12" cy="11" r="1.8" /><path d="M12 13v7M8 6.5a6 6 0 0 0 0 9M16 6.5a6 6 0 0 1 0 9M5 4a9.8 9.8 0 0 0 0 14M19 4a9.8 9.8 0 0 1 0 14" /></>,
 };
 
@@ -37,6 +44,7 @@ export default function App() {
   const [b, setB] = useState(BORRADOR);
   const [aviso, setAviso] = useState(null);
   const [copiado, setCopiado] = useState(null);
+  const [scripts, setScripts] = useState(() => cargarScripts(almacen));
 
   const det = useMemo(() => analizarPerfiles(b.texto), [b.texto]);
   const efectivo = {
@@ -44,14 +52,16 @@ export default function App() {
     modo: b.modo ?? det.modo,
     ip: b.ip ?? det.ip,
   };
-  const pot = leerPotencia(b.potencia);
+  const potAuto = b.potencia == null && det.rx != null;
+  const valorPot = b.potencia ?? (det.rx != null ? String(det.rx) : '');
+  const pot = leerPotencia(valorPot);
   const estPot = estadoPotencia(pot);
 
   const abrirDatos = () => {
     setB({
       ...BORRADOR,
       texto: cliente.texto || '',
-      potencia: cliente.potencia == null ? '' : String(cliente.potencia),
+      potencia: cliente.potManual ? (cliente.potencia == null ? '' : String(cliente.potencia)) : null,
       sn: cliente.snManual ? cliente.sn : null,
       modo: cliente.modoManual ? cliente.modo : null,
       ip: cliente.ipManual ? cliente.ip : null,
@@ -68,6 +78,7 @@ export default function App() {
       vlan: det.vlan,
       modelo: det.modelo,
       potencia: pot,
+      potManual: b.potencia != null,
       snManual: b.sn != null,
       modoManual: b.modo != null,
       ipManual: b.ip != null,
@@ -92,11 +103,24 @@ export default function App() {
     return () => clearTimeout(t);
   }, [aviso]);
 
+  // Al abrir un modal se quita el aviso para que no tape el título
+  useEffect(() => {
+    if (modal) setAviso(null);
+  }, [modal]);
+
   useEffect(() => {
     if (!copiado) return undefined;
     const t = setTimeout(() => setCopiado(null), 1800);
     return () => clearTimeout(t);
   }, [copiado]);
+
+  const guardarListaScripts = (lista) => {
+    setScripts(lista);
+    const ok = guardarScripts(almacen, lista);
+    setModal(null);
+    if (ok) mostrarAviso('ok', 'Scripts guardados', 'Los cambios quedan guardados en este navegador.');
+    else mostrarAviso('bad', 'Scripts actualizados solo por ahora', 'Este navegador no permite guardarlos: se perderán al cerrar la página.');
+  };
 
   const usarScript = async (s) => {
     // Siempre se copia; si falta algún dato solo se avisa cuál quedó vacío
@@ -160,10 +184,13 @@ export default function App() {
       </section>
 
       <section className="scripts" aria-labelledby="t-scripts">
-        <h2 id="t-scripts">Scripts</h2>
+        <div className="scripts-top">
+          <h2 id="t-scripts">Scripts</h2>
+          <button type="button" className="btn" onClick={() => setModal('scripts')}>Editar scripts</button>
+        </div>
         <p className="ayuda">Un clic copia el script con los datos capturados. Después solo pégalo en la herramienta de reportes.</p>
         <div className="botones">
-          {SCRIPTS.map((s) => (
+          {scripts.map((s) => (
             <button
               type="button"
               key={s.id}
@@ -171,7 +198,7 @@ export default function App() {
               onClick={() => usarScript(s)}
             >
               <span className="script-ico" aria-hidden="true">
-                {copiado === s.id ? <Check k="ok" firma={s.id} size={30} /> : <svg viewBox="0 0 24 24">{ICONOS[s.id]}</svg>}
+                {copiado === s.id ? <Check k="ok" firma={s.id} size={30} /> : <svg viewBox="0 0 24 24">{ICONOS[s.id] || ICONOS.otro}</svg>}
               </span>
               <span className="script-txt">
                 <strong>{s.nombre}</strong>
@@ -199,7 +226,10 @@ export default function App() {
           spellCheck={false}
           placeholder={"Pega aquí la tabla Name / Value de la NCE\n\nService Profile:  ...\nLine Profile:  ...\nONU General VAS Profile:  ...\nSN:  ..."}
           value={b.texto}
-          onChange={(e) => setB({ ...b, texto: e.target.value, sn: null, modo: null, ip: null })}
+          onChange={(e) => {
+            const texto = e.target.value;
+            setB({ ...b, texto, sn: null, modo: null, ip: null, potencia: leerRxDeTexto(texto) != null ? null : b.potencia });
+          }}
         />
 
         {det.nce ? (
@@ -251,7 +281,7 @@ export default function App() {
           <div className="campo">
             <label className="etq" htmlFor="pot">Potencia de la ONT</label>
             <div className={`potencia pot-${estPot}`}>
-              <input id="pot" inputMode="decimal" value={b.potencia} placeholder="-23" autoComplete="off"
+              <input id="pot" inputMode="decimal" value={valorPot} placeholder="-23" autoComplete="off"
                 onChange={(e) => setB({ ...b, potencia: e.target.value })} />
               <span className="unidad">dBm</span>
               <Check k={estPot} size={28} />
@@ -259,9 +289,22 @@ export default function App() {
             <p className={`pot-msg pot-msg-${estPot}`} aria-live="polite">
               {estPot === 'ok' ? 'Dentro de rango' : estPot === 'bad' ? `Fuera de rango (${RANGO.min} a ${RANGO.max} dBm)` : `Rango válido: ${RANGO.min} a ${RANGO.max} dBm`}
             </p>
+            <p className="fila-n">
+              {potAuto ? 'Leída de ONU Optical Module Info' : b.potencia != null && det.rx != null ? (
+                <button type="button" className="enlace" onClick={() => setB({ ...b, potencia: null })}>Usar la leída de la NCE ({det.rx} dBm)</button>
+              ) : 'Escríbela o pega también ONU Optical Module Info'}
+            </p>
           </div>
         </div>
       </Modal>
+
+      <EditorScripts
+        abierto={modal === 'scripts'}
+        onCerrar={() => setModal(null)}
+        scripts={scripts}
+        onGuardar={guardarListaScripts}
+        cliente={cliente}
+      />
 
       <Modal abierto={modal === 'guia'} onCerrar={() => setModal(null)} titulo="Guía rápida" ancho={520}>
         <table className="guia">
@@ -272,6 +315,7 @@ export default function App() {
             <tr><th>VLAN ID termina en 5</th><td>IP dinámica</td></tr>
             <tr><th>VLAN ID termina en 4</th><td>IP fija</td></tr>
             <tr><th>Potencia de la ONT</th><td>Válida de −27 a −7 dBm</td></tr>
+            <tr><th>Rx Optical Power</th><td>Se lee de ONU Optical Module Info</td></tr>
           </tbody>
         </table>
         <p className="ayuda">El 3D / 2S se lee en ONU General VAS Profile (ONU Details). La VLAN ID se lee en Service Port Info, en la fila HSI (internet); la de VOIP no cuenta. Si algo no se detecta, elígelo a mano en el modal de datos.</p>

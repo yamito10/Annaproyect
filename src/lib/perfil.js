@@ -162,6 +162,7 @@ export function analizarPerfiles(texto = '') {
     modelo: c.modelo || '',
     puerto: c.puerto || '',
     estado: c.estado || '',
+    rx: leerRxDeTexto(texto),
     cuenta: cuenta ? cuenta[1] : '',
     modo: modo.modo,
     modoEv: modo.ev,
@@ -169,6 +170,21 @@ export function analizarPerfiles(texto = '') {
     vlan: principal ? principal.vlan : '',
     ip: principal ? principal.tipo : '',
   };
+}
+
+// Potencia Rx de la ONT dentro del texto pegado (pestaña "ONU Optical Module Info" de la NCE):
+//   Rx Optical Power(dBm):   -21.35        <- esta
+//   Tx Optical Power(dBm):   2.31
+//   OLT Rx ONT Optical Power(dBm): -23.10  <- esta no (es la que recibe la OLT)
+//   Rx Power Current Warning Threshold(dBm): [-27.000,-8.000]  <- esta no (umbral)
+export function leerRxDeTexto(texto = '') {
+  const t = texto.replace(/[−–]/g, '-');
+  const re = /(?<!OLT[\s_-]*)(?:\bRx|\bReceiv\w*|\bRecepci[oó]n)[\s_-]*(?:Optical[\s_-]*)?Power[\s_-]*(?:\(dBm\))?[\s_]*:?[ \t]*(-?\d+(?:[.,]\d+)?)/i;
+  let m = t.match(re);
+  if (!m) m = t.match(/Potencia[\s_-]*(?:Rx|de[\s_-]*recepci[oó]n)[\s_-]*(?:\(dBm\))?[\s_]*:?[ \t]*(-?\d+(?:[.,]\d+)?)/i);
+  if (!m) return null;
+  const v = parseFloat(m[1].replace(',', '.'));
+  return Number.isNaN(v) || v > 10 || v < -50 ? null : v;
 }
 
 export function leerPotencia(valor) {
