@@ -4,6 +4,7 @@
 //   VLAN termina en 2 -> IP NAT
 //   VLAN termina en 5 -> IP dinámica
 //   VLAN termina en 4 -> IP fija
+//   (la VLAN es la VLAN ID de Service Port Info, fila HSI / internet)
 //   Potencia válida: de -27 a -7 dBm
 
 export const RANGO = { min: -27, max: -7 };
@@ -23,21 +24,62 @@ export function detectarModo(texto) {
   return { modo: '', ev: '' };
 }
 
+// ¿A qué servicio pertenece la fila? (HSI = internet, VOIP = voz...)
+function servicioDe(linea) {
+  if (/\bHSI|internet|datos|\bdata\b/i.test(linea)) return 'Internet';
+  if (/voip|\bvoz\b|\bsip\b/i.test(linea)) return 'Voz';
+  if (/iptv|video|\btv\b/i.test(linea)) return 'IPTV';
+  if (/tr-?069|mgmt|gesti[oó]n|manage/i.test(linea)) return 'Gestión';
+  return '';
+}
+
+// Busca la VLAN ID. Fuente principal: tabla "Service Port Info" de la NCE
+//   Status  Name  Alias  Connection Type  Interface Information  Service Type  VLAN ID  Service Para ...
+//   Fault   HSI15206...  LAN-GPON  Frame:0/Slot:2/Port:7/ONTID:4/...  Multi-Service VLAN  124  User VLAN:400 ...
+// Nunca toma "User VLAN" (Service Para) ni "Inner VLAN ID".
 export function detectarVlans(texto) {
+  const lineas = texto.split('\n');
   const vistas = [];
-  const agregar = (n) => {
-    const v = Number(n);
-    if (v >= 2 && v <= 4094 && !vistas.includes(String(v))) vistas.push(String(v));
+  const agregar = (n, linea) => {
+    const v = String(Number(n));
+    if (+v >= 1 && +v <= 4094 && !vistas.some((x) => x.vlan === v)) {
+      vistas.push({ vlan: v, tipo: TIPO_POR_DIGITO[v.slice(-1)] || '', servicio: servicioDe(linea) });
+    }
   };
-  // Con etiqueta: VLAN 1005, vlan:1002, VID=1004, VLAN_1005 ...
-  for (const m of texto.matchAll(/(?:v[lo]an|vid)\s*(?:id)?\s*[:=_#\-]?\s*(\d{1,4})(?!\d)/gi)) agregar(m[1]);
-  // Sin etiqueta: números sueltos de 3 o 4 cifras que terminen en 2, 4 o 5
-  if (!vistas.length) {
-    for (const m of texto.matchAll(/(?<![\w.\-])(\d{3,4})(?![\w.])/g)) {
-      if (/[245]$/.test(m[1])) agregar(m[1]);
+
+  // A) Tabla con encabezado separada por tabuladores: se usa la columna "VLAN ID"
+  const h = lineas.findIndex((l) => l.includes('\t') && /(^|\t)\s*VLAN\s*ID\s*(\t|$)/i.test(l));
+  if (h >= 0) {
+    const col = lineas[h].split('\t').findIndex((c) => /^\s*VLAN\s*ID\s*$/i.test(c));
+    for (const l of lineas.slice(h + 1)) {
+      const celda = (l.split('\t')[col] || '').trim();
+      if (/^\d{1,4}$/.test(celda)) agregar(celda, l);
     }
   }
-  return vistas.map((v) => ({ vlan: v, tipo: TIPO_POR_DIGITO[v.slice(-1)] || '' }));
+
+  // B) Filas sin encabezado o copiadas con espacios: el número que sigue al Service Type
+  if (!vistas.length) {
+    for (const l of lineas) {
+      for (const m of l.matchAll(/(?:multi|single)[-\s]*service(?:[-\s]*vlan)?\s+(\d{1,4})(?!\d)/gi)) agregar(m[1], l);
+    }
+  }
+
+  // C) Etiquetado: "VLAN ID: 124", "VLAN 1005", "vlan:1002", "VID=1004" (sin User VLAN ni Inner VLAN)
+  if (!vistas.length) {
+    for (const l of lineas) {
+      for (const m of l.matchAll(/(?<!(?:user|inner|service)[\s_-]*)(?:v[lo]an|vid)(?:\s*id)?\s*[:=_#\-]?\s*(\d{1,4})(?!\d)/gi)) agregar(m[1], l);
+    }
+  }
+  return vistas;
+}
+
+// La VLAN que manda es la de internet (HSI); la de voz o IPTV no define el tipo de IP
+export function vlanPrincipal(vlans) {
+  return (
+    vlans.find((v) => v.servicio === 'Internet' && v.tipo) ||
+    vlans.find((v) => v.tipo && !['Voz', 'IPTV', 'Gestión'].includes(v.servicio)) ||
+    null
+  );
 }
 
 export function detectarSN(texto) {
@@ -70,6 +112,7 @@ export const CAMPOS = {
   modelo: { etq: 'Terminal Type', re: 'Terminal\\s*Type' },
   version: { etq: 'Software Version', re: 'Software\\s*Version' },
   sn: { etq: 'SN', re: 'SN' },
+  estado: { etq: 'Running Status', re: 'Running\\s*Status' },
 };
 
 export function leerCampos(texto) {
@@ -96,19 +139,6 @@ function modoDeCampos(c) {
   return { modo: '', ev: 'No se encontró 3D ni 2S en los perfiles' };
 }
 
-// Números de 3 o 4 cifras dentro de Service Profile y Line Profile
-function vlansDeCampos(c) {
-  const vistas = [];
-  for (const k of ['servicio', 'linea']) {
-    for (const t of tokens(c[k])) {
-      if (/^\d{3,4}$/.test(t) && +t >= 2 && +t <= 4094 && !vistas.some((v) => v.vlan === String(+t))) {
-        vistas.push({ vlan: String(+t), tipo: TIPO_POR_DIGITO[t.slice(-1)] || '', campo: CAMPOS[k].etq });
-      }
-    }
-  }
-  return vistas;
-}
-
 export function analizarPerfiles(texto = '') {
   const c = leerCampos(texto);
   const nce = ['servicio', 'linea', 'vas', 'modelo', 'puerto', 'alias'].filter((k) => c[k]).length >= 2;
@@ -116,15 +146,14 @@ export function analizarPerfiles(texto = '') {
   let modo, vlans;
   if (nce) {
     modo = modoDeCampos(c);
-    const etiquetadas = detectarVlans(texto.split('\n').filter((l) => /v[lo]an|vid/i.test(l)).join('\n'));
-    vlans = etiquetadas.length ? etiquetadas : vlansDeCampos(c);
+    vlans = detectarVlans(texto);
   } else {
     // Texto libre: se ignoran las líneas de SN y alias para no confundir el 3D de una serie
-    const libre = texto.split('\n').filter((l) => !/\b(sn|serial|serie|alias)\b/i.test(l)).join('\n');
+    const libre = texto.split('\n').filter((l) => !/^\s*(sn|serial(\s*number)?|serie|alias)\s*[:=\t ]/i.test(l)).join('\n');
     modo = detectarModo(libre);
     vlans = detectarVlans(libre);
   }
-  const principal = vlans.find((v) => v.tipo);
+  const principal = vlanPrincipal(vlans);
   const cuenta = (c.alias || '').match(/^(\d{6,})/);
   return {
     nce,
@@ -132,6 +161,7 @@ export function analizarPerfiles(texto = '') {
     sn: c.sn ? c.sn.toUpperCase() : detectarSN(texto),
     modelo: c.modelo || '',
     puerto: c.puerto || '',
+    estado: c.estado || '',
     cuenta: cuenta ? cuenta[1] : '',
     modo: modo.modo,
     modoEv: modo.ev,

@@ -9,15 +9,16 @@ se escribe la potencia, y con un clic se copia el script del reporte ya rellenad
 |------------------------|--------------|
 | 3D                     | Modo Router  |
 | 2S                     | Modo Bridge  |
-| VLAN termina en 2      | IP NAT       |
-| VLAN termina en 5      | IP dinámica  |
-| VLAN termina en 4      | IP fija      |
+| VLAN ID termina en 2   | IP NAT       |
+| VLAN ID termina en 5   | IP dinámica  |
+| VLAN ID termina en 4   | IP fija      |
 | Potencia −27 a −7 dBm  | Dentro de rango (palomita verde) |
 
 Formato esperado: la tabla **Name / Value de la NCE** copiada como texto
 (Service Profile, Line Profile, ONU General VAS Profile, Terminal Type, SN...).
 El 3D / 2S se busca solo en los perfiles (primero en *ONU General VAS Profile*),
-nunca en el SN ni en el alias, y la VLAN en los números de *Service Profile* y *Line Profile*.
+nunca en el SN ni en el alias, y la VLAN en la columna **VLAN ID** de *Service Port Info* (fila HSI / internet;
+se ignoran VOIP, *User VLAN* e *Inner VLAN ID*).
 También se leen el equipo, el F/S/P/ONU y la cuenta (inicio del alias).
 
 Si algo no se detecta, se elige a mano en el mismo modal.

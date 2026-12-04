@@ -112,11 +112,6 @@ describe('formato NCE', () => {
       expect(d.campos.nivel).toBe('alarm-policy_0');
     });
   }
-  it('en el ejemplo no hay VLAN terminada en 2, 5 o 4', () => {
-    const d = analizarPerfiles(NCE);
-    expect(d.ip).toBe('');
-    expect(d.vlans.map((v) => v.vlan)).toEqual(['400', '401', '200']);
-  });
   it('3D en el VAS Profile es Router', () => {
     const d = analizarPerfiles(NCE.replace('_2S_', '_3D_'));
     expect(d.modo).toBe('Router');
@@ -125,9 +120,51 @@ describe('formato NCE', () => {
     const t = NCE.replace('4857544383D6EA33', '48575443AB12C_3D').replace('HYDRA', 'IMPRESION_3D').replace('_2S_', '_X_');
     expect(analizarPerfiles(t).modo).toBe('');
   });
-  it('VLAN dentro del Service Profile', () => {
-    const d = analizarPerfiles(NCE.replace('400-400-400-401', '1005'));
-    expect(d.vlan).toBe('1005');
-    expect(d.ip).toBe('Dinámica');
+});
+
+// Tabla "Service Port Info" de la NCE
+const SPI = `Status\tName\tAlias\tConnection Type\tInterface Information\tService Type\tVLAN ID\tService Para\tUpstream Traffic Profile\tDownstream Traffic Profile\tDNET ID\tInner VLAN ID
+Fault\tVOIP152062217000844568\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:1\tMulti-Service VLAN\t121\tUser VLAN:401\t1MB_VOIP\t1MB_VOIP\t0\t--
+Fault\tHSI152062217000844568\t\tLAN-GPON\tFrame:0/Slot:2/Port:7/ONTID:4/GEMPORT:2\tMulti-Service VLAN\t124\tUser VLAN:400\t200MB_HSI\t200MB_HSI\t0\t--`;
+
+describe('VLAN ID de Service Port Info', () => {
+  const casos = {
+    'con encabezado y tabuladores': SPI,
+    'sin encabezado': SPI.split('\n').slice(1).join('\n'),
+    'copiada con espacios': SPI.replace(/\t/g, '  '),
+    'junto con la tabla de detalles': NCE + '\n\n' + SPI,
+  };
+  for (const [nombre, texto] of Object.entries(casos)) {
+    it(`toma la VLAN de internet (HSI) ${nombre}`, () => {
+      const d = analizarPerfiles(texto);
+      expect(d.vlans.map((v) => v.vlan)).toEqual(['121', '124']);
+      expect(d.vlan).toBe('124');
+      expect(d.ip).toBe('Fija');
+    });
+  }
+  it('nunca toma User VLAN ni Inner VLAN', () => {
+    const d = analizarPerfiles(SPI);
+    expect(d.vlans.some((v) => ['400', '401'].includes(v.vlan))).toBe(false);
+  });
+  it('identifica voz e internet', () => {
+    const d = analizarPerfiles(SPI);
+    expect(d.vlans.map((v) => v.servicio)).toEqual(['Voz', 'Internet']);
+  });
+  it('ejemplo completo: Bridge, IP fija, SN y estado', () => {
+    const d = analizarPerfiles(NCE.replace('Frame/Slot/Port/ONU ID:\t0/2/7/4', 'Frame/Slot/Port/ONU ID:\t0/2/7/4\tRunning Status:\tOffline') + '\n' + SPI);
+    expect(d.modo).toBe('Bridge');
+    expect(d.ip).toBe('Fija');
+    expect(d.sn).toBe('4857544383D6EA33');
+    expect(d.estado).toBe('Offline');
+    expect(d.puerto).toBe('0/2/7/4');
+  });
+  it('VLAN ID terminada en 2 y 5', () => {
+    expect(analizarPerfiles(SPI.replace('\t124\t', '\t1002\t')).ip).toBe('NAT');
+    expect(analizarPerfiles(SPI.replace('\t124\t', '\t1005\t')).ip).toBe('Dinámica');
+    expect(analizarPerfiles('VLAN ID: 125').ip).toBe('Dinámica');
+  });
+  it('si la VLAN de internet no termina en 2, 4 o 5, no adivina con la de voz', () => {
+    const d = analizarPerfiles(SPI.replace('\t121\t', '\t122\t').replace('\t124\t', '\t120\t'));
+    expect(d.ip).toBe('');
   });
 });
