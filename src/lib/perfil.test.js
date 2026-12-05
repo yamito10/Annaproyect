@@ -399,3 +399,27 @@ describe('LINE PROFILE EC_IU_IFPD_T-3_V-4_C_A_M: terminación 8 = NAT', () => {
     expect(d.ip).toBe('NAT');
   });
 });
+
+describe('tabla de VLAN pegada sola (botón VLAN)', () => {
+  const TABLA = 'Service VLAN\tUser VLAN\tPerfil Bajada\tPerfil Subida\tGEMPORTID\tAcción\tQuitar/Agregar Megas\n361\t401\t1MB_VOIP\t1MB_VOIP\t1\t\tNo disponible\n1442\t420\tHSI_AAA\tHSI_AAA\t0\t\tNo disponible\n184\t400\tHSI_AAA\tHSI_AAA\t0\t\tNo disponible';
+  it('lee la User VLAN 400 sin la ficha', () => {
+    const d = analizarPerfiles(TABLA);
+    expect(d.tablaVlan).toBe(true);
+    expect(d.vlans.length).toBe(3);
+    expect(d.vlan).toBe('184');
+    expect(d.ip).toBe('Fija');
+  });
+  it('perfiles y tabla pegados por separado se combinan', () => {
+    const perfiles = FICHA.split('\nService VLAN')[0];
+    const d = analizarPerfiles(perfiles + '\n\n' + TABLA);
+    expect(d.formato).toBe('ficha');
+    expect(d.modo).toBe('Router');
+    expect(d.vlan).toBe('184');
+    expect(d.ip).toBe('Fija');
+  });
+  it('la ficha sin tabla no inventa VLAN', () => {
+    const d = analizarPerfiles(FICHA.split('\nService VLAN')[0]);
+    expect(d.vlans).toEqual([]);
+    expect(d.ip).toBe('');
+  });
+});

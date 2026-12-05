@@ -24,7 +24,7 @@ export default function Modal({ abierto, onCerrar, titulo, children, pie, ancho 
     if (!abierto) return undefined;
     const tecla = (e) => e.key === 'Escape' && cerrar.current();
     window.addEventListener('keydown', tecla);
-    const t = setTimeout(() => (panel.current?.querySelector('.modal-cuerpo textarea, .modal-cuerpo input') || panel.current?.querySelector('button'))?.focus(), 60);
+    const t = setTimeout(() => (panel.current?.querySelector('[data-autofocus], .modal-cuerpo textarea, .modal-cuerpo input') || panel.current?.querySelector('button'))?.focus(), 60);
     return () => { window.removeEventListener('keydown', tecla); clearTimeout(t); };
   }, [abierto]);
 

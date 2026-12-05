@@ -263,9 +263,19 @@ export function analizarPerfiles(texto = '') {
       ip: principal ? principal.tipo : '',
       ipRegla: reglaDe(principal),
       lineProfile: f.linea || '',
+      tablaVlan: vlans.length > 0,
     };
   }
-  return analizarNCE(texto);
+  const r = analizarNCE(texto);
+  // Tabla "Service VLAN / User VLAN" pegada sin la ficha: manda la fila de User VLAN 400
+  if (!r.vlans.length && /service\s*vlan/i.test(texto) && /user\s*vlan/i.test(texto)) {
+    const vlans = conLinea(leerTablaVlans(texto), r.lineProfile);
+    if (vlans.length) {
+      const principal = vlanPrincipalFicha(vlans);
+      return { ...r, vlans, vlan: principal ? principal.vlan : '', ip: principal ? principal.tipo : '', ipRegla: reglaDe(principal), tablaVlan: true };
+    }
+  }
+  return r;
 }
 
 // Formato anterior (tablas de la NCE): se conserva como respaldo
@@ -302,6 +312,7 @@ function analizarNCE(texto) {
     ip: principal ? principal.tipo : '',
     ipRegla: reglaDe(principal),
     lineProfile: c.linea || '',
+    tablaVlan: false,
   };
 }
 

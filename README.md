@@ -1,7 +1,12 @@
 # Asistente ONT
 
-Portal en React + Vite para monitoreo nivel 1. Se pegan los perfiles de la ONT en un modal,
-se escribe la potencia, y con un clic se copia el script del reporte ya rellenado.
+Portal en React + Vite para monitoreo nivel 1. Se copia el texto en la NCE y en el modal se da
+clic en **Pegar perfiles** y **Pegar VLAN**: cada botón pega solo lo que hay en el portapapeles
+(o se selecciona el botón y se presiona Ctrl+V). Si el navegador no deja leer el portapapeles,
+aparece un recuadro para pegar con Ctrl+V. Luego se escribe la potencia y con un clic se copia
+el script del reporte ya rellenado.
+
+Si la ficha copiada ya trae la tabla de VLAN, el botón VLAN la marca como incluida.
 
 ## Reglas que aplica
 
@@ -28,7 +33,7 @@ FRAME/SLOT/PUERTO/ONT ID, CUENTA, SERVICE PROFILE, VAS PROFILE...) más la tabla
 
 Como respaldo también se lee el formato de tablas de la NCE (ONU Details / Service Port Info).
 
-La **potencia Rx** se lee sola si se pega también *ONU Optical Module Info*
+La **potencia Rx** se lee sola si se pega *ONU Optical Module Info* con el botón Perfiles (se suma a lo ya pegado)
 (`Rx Optical Power(dBm)`; se ignoran *OLT Rx ONT Optical Power* y los umbrales).
 También se puede escribir a mano. Si no hay potencia, el script no dice "en rango".
 

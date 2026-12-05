@@ -2,12 +2,19 @@ import { useEffect, useMemo, useState } from 'react';
 import Modal from './components/Modal.jsx';
 import Check from './components/Check.jsx';
 import EditorScripts from './components/EditorScripts.jsx';
+import BotonPegar from './components/BotonPegar.jsx';
 import { analizarPerfiles, leerPotencia, estadoPotencia, leerRxDeTexto, RANGO, esLineaNat8 } from './lib/perfil.js';
 import { armarScript, faltantes, cargarScripts, guardarScripts } from './lib/scripts.js';
 
-const VACIO = { sn: '', modo: '', ip: '', vlan: '', potencia: null };
+// Lo pegado con cada botón: perfiles (ficha / ONU Details) y VLAN (tabla Service VLAN / Service Port Info)
+const SIN_PEGAR = { perfiles: '', vlan: '' };
+const VACIO = { sn: '', modo: '', ip: '', vlan: '', potencia: null, pegado: SIN_PEGAR };
 // potencia: null = automática (leída del texto pegado); texto = escrita a mano
-const BORRADOR = { texto: '', potencia: null, sn: null, modo: null, ip: null };
+const BORRADOR = { pegado: SIN_PEGAR, potencia: null, sn: null, modo: null, ip: null };
+const unir = (p) => [p.perfiles, p.vlan].filter(Boolean).join('\n\n');
+
+const ICONO_PERFILES = <><rect x="5.5" y="4.5" width="13" height="16" rx="2.5" /><path d="M9.5 4.5V3.6c0-.6.4-1.1 1-1.1h3c.6 0 1 .5 1 1.1v.9M9 10h6M9 13.5h6M9 17h3.5" /></>;
+const ICONO_VLAN = <><rect x="3.5" y="4.5" width="17" height="15" rx="2.5" /><path d="M3.5 9.5h17M3.5 14.5h17M10 4.5v15" /></>;
 
 const almacen = (() => {
   try { return window.localStorage; } catch { return undefined; }
@@ -46,7 +53,9 @@ export default function App() {
   const [copiado, setCopiado] = useState(null);
   const [scripts, setScripts] = useState(() => cargarScripts(almacen));
 
-  const det = useMemo(() => analizarPerfiles(b.texto), [b.texto]);
+  const det = useMemo(() => analizarPerfiles(unir(b.pegado)), [b.pegado]);
+  const detP = useMemo(() => analizarPerfiles(b.pegado.perfiles), [b.pegado.perfiles]);
+  const detV = useMemo(() => analizarPerfiles(b.pegado.vlan), [b.pegado.vlan]);
   const efectivo = {
     sn: b.sn ?? det.sn,
     modo: b.modo ?? det.modo,
@@ -60,7 +69,7 @@ export default function App() {
   const abrirDatos = () => {
     setB({
       ...BORRADOR,
-      texto: cliente.texto || '',
+      pegado: cliente.pegado || SIN_PEGAR,
       potencia: cliente.potManual ? (cliente.potencia == null ? '' : String(cliente.potencia)) : null,
       sn: cliente.snManual ? cliente.sn : null,
       modo: cliente.modoManual ? cliente.modo : null,
@@ -71,7 +80,7 @@ export default function App() {
 
   const guardar = () => {
     setCliente({
-      texto: b.texto,
+      pegado: b.pegado,
       sn: efectivo.sn.trim().toUpperCase(),
       modo: efectivo.modo,
       ip: efectivo.ip,
@@ -86,6 +95,37 @@ export default function App() {
     setModal(null);
     mostrarAviso('ok', 'Datos guardados', 'Ya puedes copiar los scripts.');
   };
+
+  // Pegar con un botón: reemplaza lo de ese botón. Si lo copiado solo trae la potencia
+  // (ONU Optical Module Info), se agrega a lo ya pegado para no perder los perfiles.
+  const pegar = (slot, t) => setB((prev) => {
+    const antes = prev.pegado[slot];
+    const solo = analizarPerfiles(t);
+    const soloPotencia = antes && solo.rx != null && !solo.modo && !solo.sn && !solo.vlans.length;
+    const pegado = { ...prev.pegado, [slot]: soloPotencia ? `${antes}\n\n${t}` : t };
+    return { ...prev, pegado, sn: null, modo: null, ip: null, potencia: leerRxDeTexto(unir(pegado)) != null ? null : prev.potencia };
+  });
+  const quitar = (slot) => setB((prev) => ({ ...prev, pegado: { ...prev.pegado, [slot]: '' }, sn: null, modo: null, ip: null }));
+
+  const textoVlan = (d) => (d.vlan ? `${d.tablaVlan ? 'User VLAN 400 → ' : 'VLAN '}${d.vlan}` : `${d.vlans.length} VLAN, ${d.tablaVlan ? 'sin User VLAN 400' : 'sin VLAN de internet'}`);
+
+  const infoPerfiles = (() => {
+    if (!b.pegado.perfiles) return { k: 'none', etiqueta: 'Pegar perfiles', detalle: 'Copia la ficha del cliente y da clic aquí' };
+    const partes = [detP.modo && `Modo ${detP.modo}`, detP.sn && `SN ${detP.sn}`, detP.rx != null && `Rx ${detP.rx} dBm`].filter(Boolean);
+    if (partes.length) return { k: 'ok', etiqueta: 'Perfiles pegados', detalle: partes.join(' · ') + (detP.vlans.length ? ' · incluye VLAN' : '') };
+    if (detP.vlans.length) return { k: 'warn', etiqueta: 'Esto parece la tabla de VLAN', detalle: 'Se usa igual. Para los perfiles copia la ficha.' };
+    return { k: 'warn', etiqueta: 'No se reconocieron perfiles', detalle: 'Revisa lo copiado o elige los datos a mano' };
+  })();
+
+  const infoVlan = (() => {
+    if (!b.pegado.vlan) {
+      if (detP.vlans.length) return { k: 'ok', etiqueta: 'VLAN incluida en los perfiles', detalle: `${textoVlan(detP)} · clic para pegar otra tabla` };
+      return { k: 'none', etiqueta: 'Pegar VLAN', detalle: 'Copia la tabla Service VLAN / User VLAN y da clic aquí' };
+    }
+    if (detV.vlans.length) return { k: 'ok', etiqueta: 'VLAN pegada', detalle: textoVlan(detV) };
+    if (detV.modo || detV.sn) return { k: 'warn', etiqueta: 'Esto parece la ficha de perfiles', detalle: 'Se usa igual. Para la VLAN copia la tabla.' };
+    return { k: 'warn', etiqueta: 'No se encontraron VLANs', detalle: 'Revisa lo copiado o elige el tipo de IP a mano' };
+  })();
 
   const nuevoCliente = () => {
     setCliente(VACIO);
@@ -218,19 +258,16 @@ export default function App() {
           <button type="button" className="btn btn-azul" onClick={guardar}>Guardar datos</button>
         </>}
       >
-        <label className="etq" htmlFor="perfiles">Perfiles de la ONT</label>
-        <textarea
-          id="perfiles"
-          className="pegar"
-          rows={6}
-          spellCheck={false}
-          placeholder={"Pega aquí la ficha completa del cliente\n\nN° SERIE ...\nMODELO ...\nSERVICE PROFILE ...\nVAS PROFILE ...\n\nService VLAN User VLAN Perfil Bajada ..."}
-          value={b.texto}
-          onChange={(e) => {
-            const texto = e.target.value;
-            setB({ ...b, texto, sn: null, modo: null, ip: null, potencia: leerRxDeTexto(texto) != null ? null : b.potencia });
-          }}
-        />
+        <div>
+          <p className="etq">Pegar desde la NCE</p>
+          <div className="pegados">
+            <BotonPegar id="pegar-perfiles" icono={ICONO_PERFILES} autoFocus {...infoPerfiles} texto={b.pegado.perfiles}
+              onPegar={(t) => pegar('perfiles', t)} onQuitar={() => quitar('perfiles')} />
+            <BotonPegar id="pegar-vlan" icono={ICONO_VLAN} {...infoVlan} texto={b.pegado.vlan}
+              onPegar={(t) => pegar('vlan', t)} onQuitar={() => quitar('vlan')} />
+          </div>
+          <p className="fila-n pegados-n">Copia el texto en la NCE y da clic en el botón: se pega solo. También puedes seleccionar el botón y presionar Ctrl+V.</p>
+        </div>
 
         {det.nce ? (
           <div className="leido">
@@ -266,15 +303,15 @@ export default function App() {
             </div>
             <span className="fila-n">
               {b.ip ? 'Elegido a mano'
-                : det.formato === 'ficha'
+                : det.formato === 'ficha' || det.tablaVlan
                   ? (det.vlan && det.ip ? `Service VLAN ${det.vlan} (User VLAN 400) termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}`
                     : det.vlan ? `Service VLAN ${det.vlan} (User VLAN 400) no termina en ${esLineaNat8(det.lineProfile) ? '2, 5, 4 u 8' : '2, 5 o 4'}: elige a mano`
-                      : det.vlans.length ? 'No se encontró la User VLAN 400: elige a mano' : 'Pega también la tabla Service VLAN / User VLAN')
-                  : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega también Service Port Info para leer la VLAN ID'}
+                      : det.vlans.length ? 'No se encontró la User VLAN 400: elige a mano' : 'Pega la tabla Service VLAN / User VLAN con el botón VLAN')
+                  : det.vlan ? `VLAN ID ${det.vlan} termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}` : det.vlans.length ? 'La VLAN de internet no termina en 2, 5 o 4: elige a mano' : 'Pega la tabla de VLAN con el botón VLAN'}
             </span>
           </div>
           {det.vlans.length > 1 || (det.vlans.length && !det.ip) ? (
-            <p className="vlans">{det.formato === 'ficha' ? 'Service VLAN' : 'VLAN ID'}: {det.vlans.map((v) => `${v.vlan}${v.userVlan ? ` (User ${v.userVlan})` : ''}${v.servicio ? ` ${v.servicio}` : ''}${v.vlan === det.vlan ? ' ✓' : ''}`).join(' · ')}</p>
+            <p className="vlans">{det.formato === 'ficha' || det.tablaVlan ? 'Service VLAN' : 'VLAN ID'}: {det.vlans.map((v) => `${v.vlan}${v.userVlan ? ` (User ${v.userVlan})` : ''}${v.servicio ? ` ${v.servicio}` : ''}${v.vlan === det.vlan ? ' ✓' : ''}`).join(' · ')}</p>
           ) : null}
         </div>
 
@@ -298,7 +335,7 @@ export default function App() {
             <p className="fila-n">
               {potAuto ? 'Leída de ONU Optical Module Info' : b.potencia != null && det.rx != null ? (
                 <button type="button" className="enlace" onClick={() => setB({ ...b, potencia: null })}>Usar la leída de la NCE ({det.rx} dBm)</button>
-              ) : 'Escríbela o pega también ONU Optical Module Info'}
+              ) : 'Escríbela, o copia ONU Optical Module Info y da clic en Pegar perfiles'}
             </p>
           </div>
         </div>

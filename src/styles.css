@@ -246,3 +246,46 @@ h2 { font-size: 20px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01e
   .modal-pie .espacio { display: none; }
   .modal-pie .btn { flex: 1; }
 }
+
+/* ---------- Botones para pegar desde el portapapeles ---------- */
+.pegados { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pegados-n { margin-top: 8px; }
+.pegado { display: grid; gap: 8px; align-content: start; border-radius: 16px; min-width: 0; }
+.pegado-btn {
+  position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 14px 16px; text-align: left; border-radius: 16px; border: 2px dashed #b9cbef; background: #f8faff;
+  color: var(--ink); font: inherit; cursor: pointer;
+  transition: border-color .2s, background .25s, transform .2s, box-shadow .2s;
+}
+.pegado-btn:hover { border-color: var(--blue); border-style: solid; background: #fff; transform: translateY(-1px); box-shadow: var(--sombra); }
+.pegado-btn:active { transform: scale(.98); }
+.pegado-btn:focus-visible { outline: 0; border-color: var(--blue); box-shadow: 0 0 0 4px rgba(26, 86, 219, .15); }
+.pegado-ico { width: 44px; height: 44px; border-radius: 12px; background: var(--sky); display: grid; place-items: center; flex: none; transition: background .2s; }
+.pegado-ico svg { width: 24px; height: 24px; fill: none; stroke: var(--blue); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pegado-txt { display: grid; min-width: 0; }
+.pegado-txt strong { font-size: 16px; }
+.pegado-txt small { font-size: 13px; color: var(--mut); overflow-wrap: anywhere; }
+.pegado-ok .pegado-btn { border-style: solid; border-color: var(--ok); background: var(--okbg); }
+.pegado-ok .pegado-txt small { color: #126b34; }
+.pegado-warn .pegado-btn { border-style: solid; border-color: #f0b44c; background: #fff8eb; }
+.pegado-warn .pegado-txt small { color: #8a5208; }
+.pegado-ok .pegado-ico, .pegado-warn .pegado-ico { background: transparent; }
+.pegado-brillo {
+  position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(105deg, transparent 30%, rgba(255, 255, 255, .9) 50%, transparent 70%);
+  animation: brillo .75s .1s ease-out both;
+}
+@keyframes brillo { to { transform: translateX(100%); } }
+.pegado-acc { display: flex; gap: 14px; padding: 0 4px; }
+.pegado-err { font-size: 13px; color: var(--bad); font-weight: 600; padding: 0 4px; }
+.pegado-pre {
+  max-height: 180px; overflow: auto; margin: 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: #f8faff; font: 12px/1.5 var(--mono);
+  white-space: pre-wrap; overflow-wrap: anywhere; animation: aparece .2s ease-out both;
+}
+.chk-warn .chk-ring { fill: #d97706; stroke: #d97706; stroke-dasharray: none; }
+.chk-warn { animation: pop .4s cubic-bezier(.3, 1.6, .5, 1) both; }
+.chk-warn .chk-mark { animation: trazo .45s .15s ease-out both; }
+@media (max-width: 600px) {
+  .pegados { grid-template-columns: minmax(0, 1fr); }
+}
