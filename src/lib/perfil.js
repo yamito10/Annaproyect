@@ -1,6 +1,7 @@
 // Reglas para leer los perfiles de la ONT.
 //   3D en el perfil  -> modo Router
 //   2S en el perfil  -> modo Bridge
+//   3S en el perfil  -> modo Router con IP fija configurada en la ONT
 //   VLAN termina en 2 -> IP NAT
 //   VLAN termina en 5 -> IP dinámica
 //   VLAN termina en 4 -> IP fija
@@ -30,11 +31,11 @@ const reglaDe = (vlan) => (vlan && vlan.tipo && vlan.vlan.slice(-1) === '8' ? '8
 const lineaDe = (texto, re) => (texto.split('\n').find((l) => re.test(l)) || '').trim();
 
 export function detectarModo(texto) {
-  const router = /(?<![0-9])3D(?![A-Z0-9])/i;
+  const router = /(?<![0-9])3[DS](?![A-Z0-9])/i;
   const bridge = /(?<![0-9])2S(?![A-Z0-9])/i;
   const r = router.test(texto);
   const b = bridge.test(texto);
-  if (r && !b) return { modo: 'Router', ev: lineaDe(texto, router) };
+  if (r && !b) return { modo: 'Router', ev: lineaDe(texto, router), fija: /(?<![0-9])3S(?![A-Z0-9])/i.test(texto) };
   if (b && !r) return { modo: 'Bridge', ev: lineaDe(texto, bridge) };
   if (r && b) return { modo: '', ev: 'Aparecen 3D y 2S: elige el modo a mano' };
   return { modo: '', ev: '' };
@@ -147,12 +148,13 @@ const tokens = (v) => (v || '').toUpperCase().split(/[_\-\s.]+/).filter(Boolean)
 function modoDeCampos(c, etiquetas = CAMPOS, donde = ['vas', 'servicio', 'linea']) {
   for (const k of donde) {
     const t = tokens(c[k]);
-    const r = t.includes('3D');
+    const r = t.includes('3D') || t.includes('3S');
     const b = t.includes('2S');
-    if (r && !b) return { modo: 'Router', ev: `3D en ${etiquetas[k].etq}` };
+    // 3S: Router con la IP fija configurada en la ONT
+    if (r && !b) return t.includes('3S') ? { modo: 'Router', ev: `3S en ${etiquetas[k].etq}`, fija: true } : { modo: 'Router', ev: `3D en ${etiquetas[k].etq}` };
     if (b && !r) return { modo: 'Bridge', ev: `2S en ${etiquetas[k].etq}` };
   }
-  return { modo: '', ev: 'No se encontró 3D ni 2S en los perfiles' };
+  return { modo: '', ev: 'No se encontró 3D, 3S ni 2S en los perfiles' };
 }
 
 // ---------- Formato de la ficha del sistema (el que se pega normalmente) ----------
@@ -257,10 +259,11 @@ export function analizarPerfiles(texto = '') {
       rx: leerRxDeTexto(texto),
       cuenta: f.cuenta || '',
       modo: modo.modo,
-      modoEv: modo.ev === 'No se encontró 3D ni 2S en los perfiles' ? 'No se encontró 3D ni 2S en VAS PROFILE' : modo.ev,
+      modoEv: modo.ev === 'No se encontró 3D, 3S ni 2S en los perfiles' ? 'No se encontró 3D, 3S ni 2S en VAS PROFILE' : modo.ev,
       vlans,
       vlan: principal ? principal.vlan : '',
-      ip: principal ? principal.tipo : '',
+      ip: modo.fija ? 'Fija' : principal ? principal.tipo : '',
+      ipPor3S: !!modo.fija,
       ipRegla: reglaDe(principal),
       lineProfile: f.linea || '',
       tablaVlan: vlans.length > 0,
@@ -272,7 +275,7 @@ export function analizarPerfiles(texto = '') {
     const vlans = conLinea(leerTablaVlans(texto), r.lineProfile);
     if (vlans.length) {
       const principal = vlanPrincipalFicha(vlans);
-      return { ...r, vlans, vlan: principal ? principal.vlan : '', ip: principal ? principal.tipo : '', ipRegla: reglaDe(principal), tablaVlan: true };
+      return { ...r, vlans, vlan: principal ? principal.vlan : '', ip: r.ipPor3S ? 'Fija' : principal ? principal.tipo : '', ipRegla: reglaDe(principal), tablaVlan: true };
     }
   }
   return r;
@@ -309,7 +312,8 @@ function analizarNCE(texto) {
     modoEv: modo.ev,
     vlans,
     vlan: principal ? principal.vlan : '',
-    ip: principal ? principal.tipo : '',
+    ip: modo.fija ? 'Fija' : principal ? principal.tipo : '',
+    ipPor3S: !!modo.fija,
     ipRegla: reglaDe(principal),
     lineProfile: c.linea || '',
     tablaVlan: false,

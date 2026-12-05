@@ -289,7 +289,7 @@ export default function App() {
                 </button>
               ))}
             </div>
-            <span className="fila-n">{b.modo ? 'Elegido a mano' : det.nce ? det.modoEv : det.modo ? `Detectado por ${det.modo === 'Router' ? '3D' : '2S'}` : det.modoEv || 'Busca 3D o 2S en el perfil'}</span>
+            <span className="fila-n">{b.modo ? 'Elegido a mano' : det.nce ? det.modoEv : det.modo ? `Detectado por ${det.modo === 'Router' ? (det.ipPor3S ? '3S' : '3D') : '2S'}` : det.modoEv || 'Busca 3D, 3S o 2S en el perfil'}</span>
           </div>
 
           <div className="fila">
@@ -303,6 +303,7 @@ export default function App() {
             </div>
             <span className="fila-n">
               {b.ip ? 'Elegido a mano'
+                : det.ipPor3S ? `3S en VAS PROFILE: IP fija configurada en la ONT${det.vlan ? ` · Service VLAN ${det.vlan}` : ''}`
                 : det.formato === 'ficha' || det.tablaVlan
                   ? (det.vlan && det.ip ? `Service VLAN ${det.vlan} (User VLAN 400) termina en ${det.vlan.slice(-1)}${det.ipRegla === '8' ? ' (LINE PROFILE IFPD: 8 = NAT)' : ''}`
                     : det.vlan ? `Service VLAN ${det.vlan} (User VLAN 400) no termina en ${esLineaNat8(det.lineProfile) ? '2, 5, 4 u 8' : '2, 5 o 4'}: elige a mano`
@@ -353,6 +354,7 @@ export default function App() {
         <table className="guia">
           <tbody>
             <tr><th>3D en el perfil</th><td>Modo Router</td></tr>
+            <tr><th>3S en el perfil</th><td>Modo Router e IP fija (configurada en la ONT)</td></tr>
             <tr><th>2S en el perfil</th><td>Modo Bridge</td></tr>
             <tr><th>VLAN termina en 2</th><td>IP NAT</td></tr>
             <tr><th>VLAN termina en 5</th><td>IP dinámica</td></tr>
@@ -362,7 +364,7 @@ export default function App() {
             <tr><th>Rx Optical Power</th><td>Se lee de ONU Optical Module Info</td></tr>
           </tbody>
         </table>
-        <p className="ayuda">El 3D / 2S se lee en VAS PROFILE. La VLAN es la Service VLAN de la fila con User VLAN 400 (ej. 184 400 → 184 termina en 4 = IP fija); las demás filas (voz, gestión, otras) no cuentan. Si algo no se detecta, elígelo a mano en el modal de datos.</p>
+        <p className="ayuda">El 3D / 3S / 2S se lee en VAS PROFILE. Con 2S la IP fija, si la hay, se configura en el equipo del cliente. La VLAN es la Service VLAN de la fila con User VLAN 400 (ej. 184 400 → 184 termina en 4 = IP fija); las demás filas (voz, gestión, otras) no cuentan. Si algo no se detecta, elígelo a mano en el modal de datos.</p>
       </Modal>
 
       {aviso ? (

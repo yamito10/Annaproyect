@@ -13,6 +13,7 @@ Si la ficha copiada ya trae la tabla de VLAN, el botón VLAN la marca como inclu
 | En los perfiles        | Significa    |
 |------------------------|--------------|
 | 3D                     | Modo Router  |
+| 3S                     | Modo Router e IP fija configurada en la ONT |
 | 2S                     | Modo Bridge  |
 | VLAN termina en 2      | IP NAT       |
 | VLAN termina en 5      | IP dinámica  |
@@ -24,7 +25,7 @@ Formato esperado: la **ficha del cliente** pegada como texto (N° SERIE, MODELO,
 FRAME/SLOT/PUERTO/ONT ID, CUENTA, SERVICE PROFILE, VAS PROFILE...) más la tabla
 *Service VLAN / User VLAN / Perfil Bajada...*.
 
-- El 3D / 2S se busca solo en **VAS PROFILE**.
+- El 3D / 3S / 2S se busca solo en **VAS PROFILE**. Con 3S el tipo de IP es siempre fija.
 - La VLAN es la **Service VLAN de la fila con User VLAN 400**
   (ej. `184 400 HSI_AAA ...` → 184 termina en 4 → IP fija). Las demás filas no cuentan.
 - Con LINE PROFILE `EC_IU_IFPD_T-3_V-4_C_A_M` la Service VLAN también puede terminar en 8, y eso es IP NAT

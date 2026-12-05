@@ -423,3 +423,45 @@ describe('tabla de VLAN pegada sola (botón VLAN)', () => {
     expect(d.ip).toBe('');
   });
 });
+
+// 3S = Router con IP fija configurada en la ONT (datos ficticios)
+const FICHA_3S = `N° SERIE\t48575443C1D2E3F4 ONT Huawei
+OLT\tOLT_EJEMPLO_PUE
+FRAME/SLOT/PUERTO/ONT ID\t3/3/0/55
+IP OLT\t10.0.0.20
+IP ONT\t10.0.0.245
+NOMBRE\tEMPRESA DE PRUEBA
+CUENTA\t0100000004
+MODELO\tHG8145V5
+LINE PROFILE\tEC_8145_I-50_EV-1
+SERVICE PROFILE\tEC_8145_400-400-400-401-N
+VAS PROFILE\tEC_8145_3S_3_3_V_N
+VER SOFTWARE\tV5R022C00S298
+IP WAN 1\t10.0.0.245
+IP WAN 2`;
+
+describe('3S en VAS PROFILE', () => {
+  it('es modo Router e IP fija aunque no se pegue la VLAN', () => {
+    const d = analizarPerfiles(FICHA_3S);
+    expect(d.modo).toBe('Router');
+    expect(d.modoEv).toBe('3S en VAS PROFILE');
+    expect(d.ip).toBe('Fija');
+    expect(d.ipPor3S).toBe(true);
+    expect(d.sn).toBe('48575443C1D2E3F4');
+  });
+  it('con la VLAN pegada sigue siendo IP fija', () => {
+    const d = analizarPerfiles(FICHA_3S + '\n\nService VLAN\tUser VLAN\tPerfil Bajada\n184\t400\tHSI_AAA');
+    expect(d.vlan).toBe('184');
+    expect(d.ip).toBe('Fija');
+  });
+  it('3D y 2S no cambian', () => {
+    expect(analizarPerfiles(FICHA_3S.replace('_3S_', '_3D_')).modo).toBe('Router');
+    expect(analizarPerfiles(FICHA_3S.replace('_3S_', '_3D_')).ip).toBe('');
+    expect(analizarPerfiles(FICHA_3S.replace('_3S_', '_2S_')).modo).toBe('Bridge');
+    expect(analizarPerfiles(FICHA_3S.replace('_3S_', '_2S_')).ipPor3S).toBe(false);
+  });
+  it('formato NCE y texto libre también reconocen 3S', () => {
+    expect(analizarPerfiles('ONU General VAS Profile:\tEC_8145_3S_3_3_V_N\nTerminal Type:\tHG8145V5\nLine Profile:\tEC_8145_I-50_EV-1').modo).toBe('Router');
+    expect(detectarModo('perfil EC_8145_3S_3_3_V_N').modo).toBe('Router');
+  });
+});
